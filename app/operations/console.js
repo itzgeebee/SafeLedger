@@ -32,6 +32,10 @@ function showDetails(row) {
 }
 function render() {
   const {counts, held} = snapshot;
+  byId("runtime").textContent = Object.entries(snapshot.workers).map(([name, worker]) =>
+    name + " · " + (worker.healthy ? "healthy" : "stale or missing")).join(" / ") +
+    " / Oldest queued event " + snapshot.oldest_pending_seconds + "s / Longest database lock wait " +
+    snapshot.longest_lock_wait_seconds + "s";
   const drift = byId("drift");
   drift.hidden = !counts.drift;
   drift.replaceChildren(node("strong", counts.drift + " balance discrepancies · oldest 25 shown"),
@@ -78,7 +82,7 @@ function reset() {
   if (detail.open) detail.close();
   byId("dashboard").hidden = byId("identity").hidden = true;
   login.hidden = false;
-  for (const id of ["fields","metrics","drift","rows","summary","tenant"]) byId(id).replaceChildren();
+  for (const id of ["fields","metrics","runtime","drift","rows","summary","tenant"]) byId(id).replaceChildren();
   search.reset();
   query = "";
   view = "postings";

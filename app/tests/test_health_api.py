@@ -1,3 +1,5 @@
+from fastapi import HTTPException
+
 """
 Tests for Health API endpoints.
 """
@@ -29,7 +31,7 @@ class TestReadinessEndpoint:
         from app.api.v1.health import readiness
 
         mock_db = AsyncMock()
-        mock_db.execute = AsyncMock()
+        mock_db.scalar.return_value = "ce104890ab17"
 
         response = await readiness(mock_db)
 
@@ -42,10 +44,10 @@ class TestReadinessEndpoint:
         from app.api.v1.health import readiness
 
         mock_db = AsyncMock()
+        mock_db.scalar.return_value = "ce104890ab17"
         mock_db.execute = AsyncMock(side_effect=Exception("Connection failed"))
 
-        response = await readiness(mock_db)
-
-        assert response["status"] == "degraded"
-        assert response["database"] == "disconnected"
-        assert "Connection failed" in response["error"]
+        with pytest.raises(HTTPException) as failure:
+            await readiness(mock_db)
+        assert failure.value.status_code == 503
+        assert "Connection failed" not in failure.value.detail

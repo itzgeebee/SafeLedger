@@ -212,3 +212,7 @@ installations use `default`. Apply the latest migrations before starting
 the API or worker. See [tenant and key setup](docs/INTEGRATIONS.md) for
 provisioning, operator access at `/ops` and rollout. Install the
 [async Python SDK](sdk/python/README.md) with `pip install ./sdk/python`.
+
+### Staging and recovery
+
+See the [0.2.0 staging runbook](docs/STAGING.md) for deployment, readiness, operator alerts, failed event redelivery and the restore drill.

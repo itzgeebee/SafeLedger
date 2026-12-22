@@ -1,6 +1,5 @@
 """
-Rate limiting middleware using in-memory store.
-For production, replace with Redis-backed implementation.
+Shared PostgreSQL limits in staging and production. Local limits for development.
 """
 
 import logging
@@ -8,6 +7,10 @@ import time
 from collections import defaultdict
 
 from fastapi import HTTPException, Request, status
+from sqlalchemy import text
+
+from app.config import get_settings
+from app.db.tenants import check_binding, select_pool
 
 logger = logging.getLogger(__name__)
 
@@ -82,11 +85,34 @@ def get_client_identifier(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
+async def shared_limit(pool, tenant, client):
+    async with pool.begin() as db:
+        await check_binding(db, tenant)
+        return await db.scalar(
+            text("""INSERT INTO request_windows AS w
+        VALUES (:client,date_trunc('minute',statement_timestamp()),1)
+        ON CONFLICT(client) DO UPDATE SET window_start=excluded.window_start,
+        hits=CASE WHEN w.window_start=excluded.window_start THEN w.hits+1 ELSE 1 END
+        RETURNING hits"""),
+            {"client": client},
+        )
+
+
 async def rate_limit(request: Request) -> None:
     """
     Rate limiting dependency.
     Raises HTTPException 429 if limit exceeded.
     """
+    if get_settings().ENV in {"production", "staging"}:
+        tenant, pool = select_pool(request)
+        hits = await shared_limit(
+            pool, tenant, request.client.host if request.client else "unknown"
+        )
+        if hits > 60:
+            raise HTTPException(
+                429, "Rate limit exceeded", headers={"Retry-After": "60"}
+            )
+        return
     client_id = get_client_identifier(request)
 
     allowed, remaining = _rate_limiter.is_allowed(client_id)

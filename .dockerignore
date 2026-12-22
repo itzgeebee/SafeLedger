@@ -1,0 +1,16 @@
+**
+!app/
+!app/**
+!alembic/
+!alembic/**
+!alembic.ini
+!README.md
+!pyproject.toml
+!LICENSE
+!sdk/python/
+!sdk/python/**
+!requirements-runtime.txt
+**/__pycache__
+**/.env*
+**/*.egg-info
+**/build

@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from app.db.db import AsyncSessionLocal
 from app.db.tenants import check_binding
 from app.models import OutboxEvent
+from app.runtime import check_schema, heartbeat
 
 MAX_ATTEMPTS = 5
 LEASE = timedelta(seconds=60)
@@ -44,6 +45,7 @@ async def deliver_one(
             item.last_error = "Lease expired after final attempt"
             return True
         item.attempts += 1
+        generation = item.generation
         attempt = item.attempts
         item.next_attempt = func.now() + LEASE
         event_id = item.id
@@ -89,6 +91,7 @@ async def deliver_one(
             .where(
                 OutboxEvent.id == event_id,
                 OutboxEvent.attempts == attempt,
+                OutboxEvent.generation == generation,
                 OutboxEvent.failed_at.is_(None),
                 OutboxEvent.delivered_at.is_(None),
             )
@@ -102,6 +105,7 @@ async def deliver_one(
 async def main():
     async with AsyncSessionLocal() as db:
         await check_binding(db, os.environ.get("OUTBOX_TENANT", "default"))
+        await check_schema(db)
     url = os.environ["OUTBOX_URL"]
     secret = os.environ["OUTBOX_SECRET"].encode()
     target = httpx.URL(url)
@@ -115,7 +119,13 @@ async def main():
             "Configure an HTTPS endpoint without userinfo and a secret of at least 32 bytes"
         )
     async with httpx.AsyncClient(timeout=10, trust_env=False) as client:
+        last = -60
         while True:
+            if time.monotonic() - last >= 10:
+                async with AsyncSessionLocal.begin() as db:
+                    await check_binding(db, os.environ.get("OUTBOX_TENANT", "default"))
+                    await heartbeat(db, "outbox")
+                last = time.monotonic()
             if not await deliver_one(AsyncSessionLocal, client, url, secret):
                 await asyncio.sleep(1)
 

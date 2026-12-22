@@ -2,7 +2,7 @@ import os
 from functools import lru_cache
 
 from dotenv import load_dotenv
-from pydantic import BaseModel, field_validator
+from pydantic import AnyHttpUrl, BaseModel, field_validator, model_validator
 
 load_dotenv()
 
@@ -13,6 +13,35 @@ class Settings(BaseModel):
     ENV: str = "development"
     ENABLE_SIMULATION: bool = False
     DEBUG: bool = False
+
+    CORS_ORIGINS: list[str] = []
+
+    @model_validator(mode="after")
+    def production(self):
+        if self.ENV not in {"development", "test", "staging", "production"}:
+            raise ValueError("Unknown environment")
+        if self.ENV in {"production", "staging"}:
+            if (
+                self.DEBUG
+                or self.DB_ECHO
+                or self.ENABLE_SIMULATION
+                or len(self.SECRET_KEY) < 32
+            ):
+                raise ValueError("Unsafe runtime configuration")
+            for origin in self.CORS_ORIGINS:
+                url = AnyHttpUrl(origin)
+                if (
+                    url.scheme != "https"
+                    or url.username
+                    or url.password
+                    or url.query
+                    or url.fragment
+                    or url.path != "/"
+                    or "*" in origin
+                    or origin.endswith("/")
+                ):
+                    raise ValueError("Use explicit HTTPS origins")
+        return self
 
     # Database
     DATABASE_URL: str
@@ -47,6 +76,9 @@ class Settings(BaseModel):
 @lru_cache
 def get_settings() -> Settings:
     return Settings(
+        CORS_ORIGINS=[
+            s.strip() for s in os.getenv("CORS_ORIGINS", "").split(",") if s.strip()
+        ],
         DATABASE_URL=os.getenv("DATABASE_URL"),
         TEST_DATABASE_URL=os.getenv("TEST_DATABASE_URL"),
         SECRET_KEY=os.getenv("SECRET_KEY", "dev-only-secret"),

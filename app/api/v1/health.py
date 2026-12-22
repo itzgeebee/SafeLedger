@@ -1,8 +1,8 @@
 from fastapi import APIRouter, Depends
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.db import get_db
+from app.runtime import check_schema
 
 router = APIRouter(tags=["Health"])
 
@@ -15,12 +15,5 @@ async def health():
 
 @router.get("/health/ready")
 async def readiness(db: AsyncSession = Depends(get_db)):
-    """
-    Readiness check - verifies database connectivity.
-    Use this for Kubernetes readiness probes.
-    """
-    try:
-        await db.execute(text("SELECT 1"))
-        return {"status": "ok", "database": "connected"}
-    except Exception as e:
-        return {"status": "degraded", "database": "disconnected", "error": str(e)}
+    await check_schema(db)
+    return {"status": "ok", "database": "connected"}
