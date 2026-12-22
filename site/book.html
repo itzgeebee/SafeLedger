@@ -1,0 +1,491 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>The Life of a Ledger Entry · Gideon Balogun</title><style>
+*{box-sizing:border-box;print-color-adjust:exact}body{background:#d9e3df;margin:0;color:#123636;font:18px/1.5 Georgia,serif}
+section{max-width:794px;background:#fffefa;margin:24px auto;padding:7%;position:relative}a{color:#006558;text-underline-offset:4px}
+header,footer,nav,h1,h2,table,small,button{font-family:system-ui,sans-serif}header,footer{font-size:12px;font-weight:650;letter-spacing:1.8px;text-transform:uppercase;display:flex;justify-content:space-between;border-bottom:1px solid #9cbdb6;padding-bottom:15px;margin-bottom:32px;gap:1em}
+footer{border:0;border-top:1px solid #9cbdb6;padding-top:14px;margin:40px 0 0}h1,h2{line-height:1.12;letter-spacing:-.035em}h1{font-size:2.24em;margin:0 0 .65em}h2{font-size:1.56em;color:#006b60}svg{width:100%;display:block;margin:1.3em auto}svg text{font:600 15px system-ui;fill:#123636}
+table{border-collapse:collapse;width:100%;font-size:.84em}th,td{text-align:left;padding:.55em;border-bottom:1px solid #b7cec7}th{background:#def1e9}code{font: .84em/1.45 Menlo,monospace;overflow-wrap:anywhere}pre{background:#103937;color:#effff3;padding:1em;font-size:16px;white-space:pre-wrap;overflow-wrap:anywhere}strong{color:#006558}p:has(>strong:first-child){padding-left:1em;border-left:3px solid #e7a849}
+nav a{display:flex;text-decoration:none;gap:18px;padding:10px 0;border-bottom:1px solid #bad2cd}b{margin-left:auto}nav a:hover{text-decoration:underline}
+.cover{background:#0a3937;color:#fff8e8}.cover h1{font:normal clamp(45px,10vw,90px)/1 Georgia;letter-spacing:-.06em;margin:1.2em 0 .42em}.cover p{font-size:1.35em}.cover a{color:#bdfadf}button{cursor:pointer;color:inherit;background:none;border:1px solid;padding:6px 10px}
+@media(max-width:600px){section{padding:6%;margin:10px auto}body{font-size:17px}header,footer{letter-spacing:0;font-size:10px}table{font-size:12px}pre{font-size:14px}h1{font-size:1.9em}}
+@page{size:A4;margin:0}@media print{body{background:white;font-size:16.5px;line-height:1.4}pre{font-size:15px;line-height:1.28}p{margin: .79em 0}svg{margin:.85em auto}header{margin-bottom:24px}section{width:210mm;height:296mm;max-width:none;break-after:page;margin:0;padding:16mm 18mm}footer{position:absolute;bottom:10mm;left:18mm;right:18mm}button{display:none}section:last-child{break-after:auto}}
+</style><body><section class=cover><header><a href="index.html">← SafeLedger</a> <a href="#toc">Contents ↗</a></header><h1>The Life of<br>a Ledger Entry</h1><p>Building SafeLedger with Python and PostgreSQL</p><svg viewBox="0 0 650 320"><path d="M0 10 H150 C300 10 350 300 500 300 H650" stroke="#80e0bd" stroke-width="6" fill="none"/><path d="M0 29 H150 C300 29 350 281 500 281 H650" stroke="#80e0bd" stroke-width="6" fill="none"/><path d="M0 48 H150 C300 48 350 262 500 262 H650" stroke="#80e0bd" stroke-width="6" fill="none"/><path d="M0 67 H150 C300 67 350 243 500 243 H650" stroke="#80e0bd" stroke-width="6" fill="none"/><path d="M0 86 H150 C300 86 350 224 500 224 H650" stroke="#80e0bd" stroke-width="6" fill="none"/><path d="M0 105 H150 C300 105 350 205 500 205 H650" stroke="#80e0bd" stroke-width="6" fill="none"/><path d="M0 124 H150 C300 124 350 186 500 186 H650" stroke="#80e0bd" stroke-width="6" fill="none"/><path d="M0 143 H150 C300 143 350 167 500 167 H650" stroke="#80e0bd" stroke-width="6" fill="none"/><path d="M0 162 H150 C300 162 350 148 500 148 H650" stroke="#80e0bd" stroke-width="6" fill="none"/><path d="M0 181 H150 C300 181 350 129 500 129 H650" stroke="#80e0bd" stroke-width="6" fill="none"/><path d="M0 200 H150 C300 200 350 110 500 110 H650" stroke="#80e0bd" stroke-width="6" fill="none"/><path d="M0 219 H150 C300 219 350 91 500 91 H650" stroke="#ffbe68" stroke-width="6" fill="none"/><path d="M0 238 H150 C300 238 350 72 500 72 H650" stroke="#ffbe68" stroke-width="6" fill="none"/><path d="M0 257 H150 C300 257 350 53 500 53 H650" stroke="#ffbe68" stroke-width="6" fill="none"/><path d="M0 276 H150 C300 276 350 34 500 34 H650" stroke="#ffbe68" stroke-width="6" fill="none"/><path d="M0 295 H150 C300 295 350 15 500 15 H650" stroke="#ffbe68" stroke-width="6" fill="none"/></svg><p>Gideon Balogun</p><button onclick="window.print()">Print or save PDF</button></section><section id=toc><header>SafeLedger / Field guide <span>02</span></header><h1>Contents</h1><p>Follow one wallet through a payment, a retry and a recovery drill. Predict the result of each experiment before running it. The source links follow version 0.2.0 unless marked otherwise.</p><nav><a href="#c01">01 <span>How to read a wallet</span><b>03</b></a><a href="#c02">02 <span>From a request to a posting</span><b>05</b></a><a href="#c03">03 <span>The commit boundary</span><b>07</b></a><a href="#c04">04 <span>Retries and concurrency</span><b>09</b></a><a href="#c05">05 <span>The wallet has three balances</span><b>11</b></a><a href="#c06">06 <span>Correct a payment without rewriting it</span><b>13</b></a><a href="#c07">07 <span>Build an integration</span><b>15</b></a><a href="#c08">08 <span>Isolate two businesses</span><b>17</b></a><a href="#c09">09 <span>When a webhook arrives twice</span><b>19</b></a><a href="#c10">10 <span>Reconstruct the balance</span><b>21</b></a><a href="#c11">11 <span>Operate a tenant</span><b>23</b></a><a href="#c12">12 <span>Prove what survives</span><b>25</b></a><a href="#c13">13 <span>Ship a reproducible result</span><b>27</b></a><a href="#c14">14 <span>Worked answers</span><b>29</b></a></nav></section><section id="c01"><header><a href="#toc">Contents</a><span>01 / How to read a wallet</span></header><main><h1>How to read a wallet</h1><h2>Start with a claim you can check</h2>
+<p>Imagine you are on support duty. Ada sees ₦59 available after a merchant collected only ₦5. She remembers starting with ₦100. A receipt, a statement and a balance screen give different numbers. What should you ask for before offering a refund?</p>
+<p>Start with the time of each observation, the account, its currency and the payment reference. Then separate three questions. How much has actually posted? What has been promised but remains uncollected? How much can Ada spend now? These questions correspond to <strong>book</strong>, <strong>held</strong> and <strong>available</strong> balances.</p>
+<p><svg role="img" aria-label="@Opening|100|0 @Paid fee included|89|0 @Reserved|89|30 @Captured|84|25 @Released|84|0" viewBox="0 0 650 212"><defs><marker id="arrow01" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#117360"/></marker></defs><text x="0" y="22">Opening</text><rect x="150" y="6" width="400" height="22" fill="#167966"/><rect x="550" y="6" width="0" height="22" fill="#f5b45f"/><text x="565" y="22">100 + 0</text><text x="0" y="56">Paid fee included</text><rect x="150" y="40" width="356" height="22" fill="#167966"/><rect x="506" y="40" width="0" height="22" fill="#f5b45f"/><text x="565" y="56">89 + 0</text><text x="0" y="90">Reserved</text><rect x="150" y="74" width="236" height="22" fill="#167966"/><rect x="386" y="74" width="120" height="22" fill="#f5b45f"/><text x="565" y="90">59 + 30</text><text x="0" y="124">Captured</text><rect x="150" y="108" width="236" height="22" fill="#167966"/><rect x="386" y="108" width="100" height="22" fill="#f5b45f"/><text x="565" y="124">59 + 25</text><text x="0" y="158">Released</text><rect x="150" y="142" width="336" height="22" fill="#167966"/><rect x="486" y="142" width="0" height="22" fill="#f5b45f"/><text x="565" y="158">84 + 0</text><text x="150" y="202">Available (green) + held (gold) = book · NGN</text></svg></p>
+<p>Ada and the merchant are fictional. The amounts come from a synthetic v0.2.0 staging run. In the picture, each bar starts from zero. Its full length is the book balance. The coloured segments split it into available and held funds. Read the third and fourth rows again. The available portion stays still while both the total and the hold shrink.</p>
+<p>Throughout the book we use a wallet convention where credits increase the displayed balance and debits decrease it. A general ledger can have accounts with different normal sides. Avoid importing this display rule into a chart of accounts without deciding what each account represents.</p>
+</main><footer>SafeLedger · 0.2.0 <span>03</span></footer></section><section id="c011"><header><a href="#toc">Contents</a><span>01 / How to read a wallet</span></header><main><h2>Set up the laboratory</h2>
+<p>Read the diagrams first if you are new to Python. For hands-on work, use a fresh checkout, Docker Compose v2, Bash, OpenSSL and curl. The first exercise starts a temporary stack with generated secrets and an isolated volume. It removes its own containers and volume on exit.</p>
+<pre><code class="language-bash">git clone --branch v0.2.0 https://github.com/itzgeebee/SafeLedger.git
+cd SafeLedger
+API_PORT=51849 bash ci/stack.sh
+</code></pre>
+<p>The script checks that migrations finish, the API reports ready and the workers record heartbeats. It does not create Ada’s wallet. For the accounting exercises, use Python 3.11 or 3.12 and a disposable PostgreSQL 15 or 16 database. Configure DATABASE_URL and TEST_DATABASE_URL as asyncpg URLs for test databases with schema creation privileges. Never point a practice session at customer data.</p>
+<pre><code class="language-bash">python -m venv .venv
+source .venv/bin/activate
+python -m pip install -c requirements-runtime.txt -e '.[dev]'
+export ENV=test
+export SECRET_KEY=&quot;$(openssl rand -hex 32)&quot;
+pytest -q app/tests/test_payments.py
+</code></pre>
+<p>The tests create their own database schemas and funded fixtures. Later examples that use <code>db</code>, <code>src</code> or <code>api</code> are fragments for those fixtures or an authenticated client. Shell commands run from the repository root. SQL examples are for an isolated database after migration. Keep credentials out of screenshots and issues.</p>
+<p><strong>Exercise.</strong> If a wallet has ₦42 posted and ₦12 reserved, how much can a customer send with a ₦2 fee? Work it out before looking at the answer key.</p>
+<p><a href="https://github.com/itzgeebee/SafeLedger/blob/v0.2.0/app/tests/test_payments.py">Lab source · payment fixtures</a></p>
+</main><footer>SafeLedger · 0.2.0 <span>04</span></footer></section><section id="c02"><header><a href="#toc">Contents</a><span>02 / From a request to a posting</span></header><main><h1>From a request to a posting</h1><h2>Conservation by currency</h2>
+<p>Ada sends ₦10 to a merchant and pays ₦1 to the platform. Start with the entries you would expect to find after a successful commit. Writing them out is a practical way to review a product requirement before implementing an endpoint.</p>
+<p><svg role="img" aria-label="!Sender / debit 11|Merchant / credit 10|Fees / credit 1" viewBox="0 0 650 130"><defs><marker id="arrow02" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#117360"/></marker></defs><path d="M244 64L401 29" stroke="#117360" stroke-width="2" marker-end="url(#arrow02)"/><path d="M244 64L401 100" stroke="#117360" stroke-width="2" marker-end="url(#arrow02)"/><rect x="50" y="40" width="194" height="48" rx="8" fill="#d5eee6"/><text x="147" y="69" text-anchor="middle">Sender / debit 11</text><rect x="405" y="5" width="194" height="48" rx="8" fill="#d5eee6"/><text x="502" y="34" text-anchor="middle">Merchant / credit 10</text><rect x="405" y="76" width="194" height="48" rx="8" fill="#ffe2ae"/><text x="502" y="105" text-anchor="middle">Fees / credit 1</text></svg></p>
+<p>The sender gives up ₦11. The merchant receives ₦10. The system revenue account receives ₦1. The platform’s settlement account remains unchanged during this internal transfer. It provided the other side of the original synthetic funding entry, a ₦100 debit against a ₦100 wallet credit.</p>
+<p>A transaction can contain more than two entries. Double entry means that, for each transaction and currency, the sum of debit amounts equals the sum of credit amounts. Store positive magnitudes and an explicit direction. A negative debit creates a second convention that makes accidental sign changes hard to spot.</p>
+<pre><code class="language-python">from decimal import Decimal
+
+principal = Decimal(&quot;10.00&quot;)
+fee = Decimal(&quot;1.00&quot;)
+debits = [principal + fee]
+credits = [principal, fee]
+assert sum(debits) == sum(credits)
+</code></pre>
+<p>The example uses strings because they preserve the amount the integrator intended. SafeLedger accepts a maximum of two decimal places on payment inputs. A value such as 1.005 needs a product rounding decision before submission. A ledger that balances after rounding still might have charged the wrong amount.</p>
+</main><footer>SafeLedger · 0.2.0 <span>05</span></footer></section><section id="c021"><header><a href="#toc">Contents</a><span>02 / From a request to a posting</span></header><main><h2>Inspect the domain transaction</h2>
+<p>The domain layer assembles entries before the repository writes them. The following small program runs from the development checkout with the environment configured in Chapter 1. It creates in-memory account objects only.</p>
+<pre><code class="language-python">from decimal import Decimal
+from uuid import uuid4
+from app.domain.accounts import LedgerAccount
+from app.domain.ledger import Ledger
+from app.models.account import AccountType
+
+def account(kind):
+    return LedgerAccount(uuid4(), &quot;NGN&quot;, True, kind)
+
+tx = Ledger.transfer(
+    source=account(AccountType.USER),
+    destination=account(AccountType.USER),
+    fee_account=account(AccountType.SYSTEM),
+    amount=Decimal(&quot;10.00&quot;),
+    fee_amount=Decimal(&quot;1.00&quot;),
+    currency=&quot;NGN&quot;,
+)
+for leg in tx.entries:
+    print(leg.entry_type.value, leg.amount, leg.currency)
+</code></pre>
+<p>Expect one debit of 11.00 and credits of 10.00 and 1.00. Change the fee account to <code>None</code> while keeping the fee. The domain needs an account for the missing credit. Change both user arguments to reference the same account and observe the self-transfer rejection.</p>
+<p>The domain object knows whether the accounts can participate in this posting. It cannot know whether the caller owns the wallet or whether another request just reserved its funds. Those checks need an authenticated actor and a database transaction. This division also explains why directly calling the domain function does not post money.</p>
+<p><strong>Exercise.</strong> Remove the fee and use a fresh request. Which entry disappears, and which amount changes?</p>
+<p><a href="https://github.com/itzgeebee/SafeLedger/blob/v0.2.0/app/domain/ledger.py">Source · ledger rules</a></p>
+</main><footer>SafeLedger · 0.2.0 <span>06</span></footer></section><section id="c03"><header><a href="#toc">Contents</a><span>03 / The commit boundary</span></header><main><h1>The commit boundary</h1><h2>Follow one HTTP request</h2>
+<p>A client submits a transfer. The router obtains the actor and tenant database session. The service coordinates ownership, request identity, limits, locks and available funds. It asks the domain layer to assemble the entries. The repository persists the posting and updates projections. The HTTP handler records the audit action and commits the surrounding transaction.</p>
+<p><svg role="img" aria-label="!HTTP request|Service and locks|Journal commit" viewBox="0 0 650 130"><defs><marker id="arrow03" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#117360"/></marker></defs><path d="M194 64H225" stroke="#117360" stroke-width="2" marker-end="url(#arrow03)"/><path d="M422 64H453" stroke="#117360" stroke-width="2" marker-end="url(#arrow03)"/><rect x="0" y="40" width="194" height="48" rx="8" fill="#d5eee6"/><text x="97" y="69" text-anchor="middle">HTTP request</text><rect x="228" y="40" width="194" height="48" rx="8" fill="#d5eee6"/><text x="325" y="69" text-anchor="middle">Service and locks</text><rect x="456" y="40" width="194" height="48" rx="8" fill="#ffe2ae"/><text x="553" y="69" text-anchor="middle">Journal commit</text></svg></p>
+<p>These boundaries solve different problems. A schema can reject a malformed UUID immediately. Only the database can tell two concurrent writers which one owns the account lock. A database can enforce that entries balance, yet still accept an economically incorrect payment if the application chose the wrong beneficiary. You need all three checks.</p>
+<p>A journal header gives a set of entries one identity and an expected count. The count matters. Suppose a writer intended to insert a debit and two credits but raised an exception after the first credit. A partial posting must never become visible as a complete payment. Deferred database checks can assess the collection when the transaction is ready to commit, after the individual inserts have had time to assemble it.</p>
+<p>A flush can assign identifiers and send SQL while a rollback is still possible. The caller should treat a returned identifier from an uncommitted unit of work as provisional. This is why event delivery runs outside that request and reads only committed queue records.</p>
+</main><footer>SafeLedger · 0.2.0 <span>07</span></footer></section><section id="c031"><header><a href="#toc">Contents</a><span>03 / The commit boundary</span></header><main><h2>Audit the invariant yourself</h2>
+<p>The following diagnostic uses a left join so that even a header with no entries remains visible. The first query checks counts. The second checks each currency independently. Run them as read-only queries against your disposable tenant.</p>
+<pre><code class="language-sql">SELECT j.transaction_id, j.entry_count, count(e.id) AS seen
+FROM journal j LEFT JOIN ledger_entries e
+  ON e.transaction_id = j.transaction_id
+GROUP BY j.transaction_id, j.entry_count
+HAVING count(e.id) &lt;&gt; j.entry_count;
+
+SELECT transaction_id, currency,
+       sum(CASE WHEN entry_type = 'CREDIT'
+                THEN amount ELSE -amount END) AS difference
+FROM ledger_entries
+GROUP BY transaction_id, currency
+HAVING sum(CASE WHEN entry_type = 'CREDIT'
+                THEN amount ELSE -amount END) &lt;&gt; 0;
+</code></pre>
+<p>A healthy run returns no rows from either query. Neither query proves that a payment was authorised. For that you would follow the transaction ID into the posting metadata and application audit, verify the source owner and inspect the original request context.</p>
+<p>Use <code>pytest -q app/tests/test_posting_integrity.py</code> to explore the database guards. Look for the deferred balance test and the tests that attempt to modify history. Read the point at which each assertion expects an exception. A check at transaction end can surprise a test that only flushes.</p>
+<p><strong>Exercise.</strong> Two headers each have two entries. One is short ₦1 on the credit side and the other has an extra ₦1 credit. Why would a single sum across the full ledger miss both problems?</p>
+<p><a href="https://github.com/itzgeebee/SafeLedger/blob/v0.2.0/app/tests/test_posting_integrity.py">Source · posting integrity suite</a></p>
+</main><footer>SafeLedger · 0.2.0 <span>08</span></footer></section><section id="c04"><header><a href="#toc">Contents</a><span>04 / Retries and concurrency</span></header><main><h1>Retries and concurrency</h1><h2>A duplicate can tell a lie</h2>
+<p>For this experiment use a fresh ₦100 wallet. Two copies of a ₦60 request with a ₦1 fee share the same key. Both see no saved receipt. One acquires the account locks first, posts and leaves ₦39. The second has already passed its initial lookup and must decide what to do after waiting.</p>
+<p><svg role="img" aria-label="!Both miss receipt|A posts 61|B replays A" viewBox="0 0 650 130"><defs><marker id="arrow04" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#117360"/></marker></defs><path d="M194 64H225" stroke="#117360" stroke-width="2" marker-end="url(#arrow04)"/><path d="M422 64H453" stroke="#117360" stroke-width="2" marker-end="url(#arrow04)"/><rect x="0" y="40" width="194" height="48" rx="8" fill="#d5eee6"/><text x="97" y="69" text-anchor="middle">Both miss receipt</text><rect x="228" y="40" width="194" height="48" rx="8" fill="#d5eee6"/><text x="325" y="69" text-anchor="middle">A posts 61</text><rect x="456" y="40" width="194" height="48" rx="8" fill="#ffe2ae"/><text x="553" y="69" text-anchor="middle">B replays A</text></svg></p>
+<p>Testing available funds immediately would tell the second caller it cannot afford the transfer. That is true of a new instruction. It is a misleading answer to a request for the result of the first one. If the network lost the first response, a merchant could reasonably infer that payment failed.</p>
+<p>The service first checks for an existing response, then serializes conflicting writers using account locks in a deterministic order. Once access has been checked, it claims or replays the key before checking funds for a new posting. A failed new transaction rolls back the reservation. A successful replay returns the saved transaction ID.</p>
+<p>Think of a key as the name of one instruction within an actor and operation. A payload comparison protects the meaning of that instruction. Equivalent amount spellings normalise to the same value. A different recipient, amount, fee or reference changes the meaning. Historical global keys without a trusted owner can require manual reconciliation.</p>
+</main><footer>SafeLedger · 0.2.0 <span>09</span></footer></section><section id="c041"><header><a href="#toc">Contents</a><span>04 / Retries and concurrency</span></header><main><h2>Force the race, then count postings</h2>
+<p>Timing tests based on sleeps can pass without ever reaching the intended overlap. In the regression test below, the barrier prevents either request from taking the real locks until both have reached the same point. The wrapper then delegates to the original method.</p>
+<pre><code class="language-python">import asyncio
+from app.infrastructure.repositories.accounts_repo import (
+    AccountsRepository,
+)
+
+barrier = asyncio.Barrier(2)
+lock = AccountsRepository.get_accounts_for_update
+
+async def together(self, ids):
+    await asyncio.wait_for(barrier.wait(), 5)
+    return await lock(self, ids)
+
+# Inside a pytest test with the monkeypatch fixture
+monkeypatch.setattr(AccountsRepository,
+                    &quot;get_accounts_for_update&quot;, together)
+</code></pre>
+<p>Now run <code>pytest -q app/tests/test_release_candidates.py -k overlapping</code>. Follow the test past the two responses to the journal query. Matching transaction IDs establish what the callers saw. Counting journal rows establishes what actually committed. They are separate assertions.</p>
+<p>A production caller also needs durable memory. Save the business order, key and exact terms before sending. After an ambiguous timeout, a second process should be able to recover that instruction. Generating a fresh UUID for every HTTP attempt defeats this contract. The SDK deliberately leaves retry scheduling to the caller.</p>
+<p><strong>Exercise.</strong> Now use two different keys on the same ₦100 source with the same ₦61 total debit. Do you still expect two successful responses? State the journal count and final balance.</p>
+<p><a href="https://github.com/itzgeebee/SafeLedger/blob/v0.2.0/app/tests/test_release_candidates.py">Lab · overlapping requests</a></p>
+</main><footer>SafeLedger · 0.2.0 <span>10</span></footer></section><section id="c05"><header><a href="#toc">Contents</a><span>05 / The wallet has three balances</span></header><main><h1>The wallet has three balances</h1><h2>Reserve once, collect in parts</h2>
+<p>Return to Ada. Her ₦10 transfer and ₦1 fee left ₦89. A merchant asks to reserve ₦30 for an order. It may ship in pieces. A reservation is a commitment to keep funds available for that merchant, without yet transferring them.</p>
+<p><svg role="img" aria-label="!Reserve 30|Capture 5|Release 25" viewBox="0 0 650 130"><defs><marker id="arrow05" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#117360"/></marker></defs><path d="M194 64H225" stroke="#117360" stroke-width="2" marker-end="url(#arrow05)"/><path d="M422 64H453" stroke="#117360" stroke-width="2" marker-end="url(#arrow05)"/><rect x="0" y="40" width="194" height="48" rx="8" fill="#d5eee6"/><text x="97" y="69" text-anchor="middle">Reserve 30</text><rect x="228" y="40" width="194" height="48" rx="8" fill="#d5eee6"/><text x="325" y="69" text-anchor="middle">Capture 5</text><rect x="456" y="40" width="194" height="48" rx="8" fill="#ffe2ae"/><text x="553" y="69" text-anchor="middle">Release 25</text></svg></p>
+<p>At reservation time the service locks the accounts, checks that the sender owns the source wallet and verifies available funds. A hold records the owner, terms, request key and optional deadline. Reusing the reservation key with identical terms retrieves the current hold. A changed instruction conflicts.</p>
+<p>Now the merchant ships ₦5 worth of goods. A capture locks the hold and its accounts. Ada’s other holds still count. The affordability check excludes this hold from the sum and checks its entire outstanding amount, so the service protects both this installment and the uncollected remainder. A journal posting moves ₦5 from Ada to the merchant. The hold still has ₦25 outstanding.</p>
+<p>Available funds remain ₦59. The book balance is now ₦84 and the held amount is ₦25. When the merchant cancels the rest, release reduces held funds to zero. Available funds become ₦84. Release creates no new transfer. If a deadline passes instead, new captures fail and the balance calculation stops counting the remainder even before the worker records expiry.</p>
+</main><footer>SafeLedger · 0.2.0 <span>11</span></footer></section><section id="c051"><header><a href="#toc">Contents</a><span>05 / The wallet has three balances</span></header><main><h2>A receipt is a historical answer</h2>
+<p>Inside an authenticated SDK context, choose distinct test wallet IDs and a unique order identifier. The example uses a fixed identifier to make its meaning visible. Use fresh test data when repeating the whole exercise.</p>
+<pre><code class="language-python">hold = await api.reserve(src, dst, &quot;30.00&quot;, &quot;NGN&quot;, key=&quot;order-42&quot;)
+hid = hold[&quot;id&quot;]
+first = await api.capture(hid, amount=&quot;5&quot;, key=&quot;item-1&quot;)
+released = await api.release(hid)
+again = await api.capture(hid, amount=&quot;5.00&quot;, key=&quot;item-1&quot;)
+current = await api.hold(hid)
+
+assert again == first
+assert first[&quot;remaining_amount&quot;] == 25
+assert current[&quot;status&quot;] == &quot;released&quot;
+assert current[&quot;remaining_amount&quot;] == 0
+</code></pre>
+<p>That first receipt remains meaningful because it describes the moment the installment committed. A fresh read answers what can happen next. The two results disagree about remaining funds for a good reason.</p>
+<p>A bodyless capture collects the full outstanding balance. Omitting an installment amount while retrying a partial request changes its meaning. Use the original key and amount. For another installment choose a new key. The hold lock serializes two attempts that race to collect the last funds. If a release wins first, a new installment cannot follow it.</p>
+<p><strong>Exercise.</strong> A customer reserves ₦30 from ₦89, then the merchant collects ₦5 and ₦7 on different keys. Calculate the three balances just before expiry and immediately afterward. Which rows would you expect to find in the statement?</p>
+<p><a href="https://github.com/itzgeebee/SafeLedger/blob/v0.2.0/app/tests/test_financial_reliability.py">Lab · capture races and expiry</a></p>
+</main><footer>SafeLedger · 0.2.0 <span>12</span></footer></section><section id="c06"><header><a href="#toc">Contents</a><span>06 / Correct a payment without rewriting it</span></header><main><h1>Correct a payment without rewriting it</h1><h2>Undo one instruction, not the whole day</h2>
+<p>After release, Ada has ₦84. The merchant has ₦15. The fee account holds ₦1. Suppose the first transfer was a mistake but the ₦5 shipment was legitimate. An operator must reverse only the original payment.</p>
+<p><svg role="img" aria-label="!Merchant debit 10|Fee debit 1|Ada credit 11" viewBox="0 0 650 130"><defs><marker id="arrow06" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#117360"/></marker></defs><path d="M244 29L401 64" stroke="#117360" stroke-width="2" marker-end="url(#arrow06)"/><path d="M244 100L401 64" stroke="#117360" stroke-width="2" marker-end="url(#arrow06)"/><rect x="50" y="5" width="194" height="48" rx="8" fill="#d5eee6"/><text x="147" y="34" text-anchor="middle">Merchant debit 10</text><rect x="50" y="76" width="194" height="48" rx="8" fill="#d5eee6"/><text x="147" y="105" text-anchor="middle">Fee debit 1</text><rect x="405" y="40" width="194" height="48" rx="8" fill="#ffe2ae"/><text x="502" y="69" text-anchor="middle">Ada credit 11</text></svg></p>
+<table>
+<thead>
+<tr>
+<th>Wallet</th>
+<th style="text-align:right">Before</th>
+<th style="text-align:right">Reversal</th>
+<th style="text-align:right">After</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ada</td>
+<td style="text-align:right">84</td>
+<td style="text-align:right">+11</td>
+<td style="text-align:right">95</td>
+</tr>
+<tr>
+<td>Merchant</td>
+<td style="text-align:right">15</td>
+<td style="text-align:right">−10</td>
+<td style="text-align:right">5</td>
+</tr>
+<tr>
+<td>System</td>
+<td style="text-align:right">1</td>
+<td style="text-align:right">−1</td>
+<td style="text-align:right">0</td>
+</tr>
+<tr>
+<td>Settlement</td>
+<td style="text-align:right">−100</td>
+<td style="text-align:right">0</td>
+<td style="text-align:right">−100</td>
+</tr>
+</tbody>
+</table>
+<p>The reversal creates a new transaction with a link to the old one. Each original leg has its direction inverted. The source on the reversal response is the original recipient. The amount is the principal, ₦10, and the separate fee is ₦1. A response that reports ₦11 of principal and zero fees would restore the wallet correctly while misleading a reporting system.</p>
+<p>Order is a poor way to distinguish legs. A database may return the fee debit before the merchant debit. For the supported fee-bearing shape, the service distinguishes the system account from the principal account. A unique reversal link also stops a second independent reversal from cancelling the same posting again.</p>
+</main><footer>SafeLedger · 0.2.0 <span>13</span></footer></section><section id="c061"><header><a href="#toc">Contents</a><span>06 / Correct a payment without rewriting it</span></header><main><h2>Reconstruct the timeline</h2>
+<p>Only a suitably privileged actor can initiate reversal. The regular client key has no reversal scope. In an isolated environment, an authorised operator uses the original transaction ID and a new idempotency key on this HTTP route.</p>
+<pre><code class="language-text">POST /api/v1/transfers/{transaction_id}/reversal
+Authorization: Bearer &lt;privileged JWT&gt;
+Idempotency-Key: correction-42
+</code></pre>
+<p>Read the relationship in PostgreSQL. Joining on the link works even when references repeat or unrelated payments have identical amounts.</p>
+<pre><code class="language-sql">SELECT r.transaction_id AS correction,
+       o.transaction_id AS original,
+       o.reference, r.created_at
+FROM journal r
+JOIN journal o ON r.reversal_of = o.transaction_id
+ORDER BY r.created_at DESC, r.transaction_id DESC;
+</code></pre>
+<p>Before posting a reversal, the service checks the available funds of user wallets that would be debited. Imagine the merchant has already reserved ₦8 out of ₦15. Only ₦7 is available. Returning ₦10 would infringe an existing promise. The operator should investigate how to resolve that obligation. Deleting the hold or editing the original entry would destroy evidence.</p>
+<p>The response describes one financial correction. Audit records also describe which actor requested it and whether an attempt replayed a prior result. A retry with the same key should recover the original correction. A fresh request to reverse the same posting is a different operation.</p>
+<p><strong>Exercise.</strong> If the original transfer is reversed after a ₦5 capture, what is the total value still earned by the merchant? How many additional journal headers should appear if the reversal is retried?</p>
+<p><a href="https://github.com/itzgeebee/SafeLedger/blob/v0.2.0/app/services/reversal_services.py">Source · reversal service</a></p>
+</main><footer>SafeLedger · 0.2.0 <span>14</span></footer></section><section id="c07"><header><a href="#toc">Contents</a><span>07 / Build an integration</span></header><main><h1>Build an integration</h1><h2>Keep authority as small as the task</h2>
+<p>An account is a place to post value. A user is an authenticated principal. An API key is a delegated credential. The identifiers solve different problems. Passing a wallet UUID tells the service where to look. It does not prove that you may read it.</p>
+<p><svg role="img" aria-label="!Login token|Scoped API key|Wallet operation" viewBox="0 0 650 130"><defs><marker id="arrow07" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#117360"/></marker></defs><path d="M194 64H225" stroke="#117360" stroke-width="2" marker-end="url(#arrow07)"/><path d="M422 64H453" stroke="#117360" stroke-width="2" marker-end="url(#arrow07)"/><rect x="0" y="40" width="194" height="48" rx="8" fill="#d5eee6"/><text x="97" y="69" text-anchor="middle">Login token</text><rect x="228" y="40" width="194" height="48" rx="8" fill="#d5eee6"/><text x="325" y="69" text-anchor="middle">Scoped API key</text><rect x="456" y="40" width="194" height="48" rx="8" fill="#ffe2ae"/><text x="553" y="69" text-anchor="middle">Wallet operation</text></svg></p>
+<p>Start a reporting integration by authenticating as the wallet owner. The API can issue a key on <code>POST /api/v1/api-keys</code>. A login JWT is required. In a test tenant send this body with the matching tenant header.</p>
+<pre><code class="language-json">{
+  &quot;label&quot;: &quot;Monthly statements&quot;,
+  &quot;scopes&quot;: [&quot;accounts:read&quot;, &quot;transfers:read&quot;],
+  &quot;expires_in_days&quot;: 30
+}
+</code></pre>
+<p>The credential is returned once. Store it in a secret manager. The service keeps a tenant-bound digest and metadata, and checks the owner’s active status, expiry and revocation on a new request. A key with only read permissions cannot post transfers. Grant transfer write access only to a service that needs to create payments or manage holds.</p>
+<p>A key cannot manage other credentials or access the operator dashboard. To rotate one, issue its replacement, verify a read with the replacement, change the consuming service, revoke the old key by ID and check that the old credential is refused. Logging out of a browser is a separate action.</p>
+</main><footer>SafeLedger · 0.2.0 <span>15</span></footer></section><section id="c071"><header><a href="#toc">Contents</a><span>07 / Build an integration</span></header><main><h2>Read a statement to its last page</h2>
+<p>Install the client with Python 3.11 or newer. The distribution is named <code>safeledger-client</code> and the import is <code>safeledger</code>. Set the HTTPS origin without an API path, scoped key, tenant name and wallet UUID in your environment. HTTP is accepted on loopback for development.</p>
+<pre><code class="language-python">import asyncio
+import os
+from safeledger import Client
+
+async def report():
+    async with Client(
+        os.environ[&quot;SAFELEDGER_ORIGIN&quot;],
+        os.environ[&quot;SAFELEDGER_KEY&quot;],
+        tenant=os.getenv(&quot;SAFELEDGER_TENANT&quot;, &quot;default&quot;),
+    ) as api:
+        uid = os.environ[&quot;ACCOUNT_ID&quot;]
+        cursor = None
+        while True:
+            page = await api.statement(uid, limit=25, cursor=cursor)
+            for entry in page[&quot;entries&quot;]:
+                print(entry[&quot;entry_type&quot;], entry[&quot;amount&quot;])
+            cursor = page[&quot;next_cursor&quot;]
+            if cursor is None:
+                break
+
+asyncio.run(report())
+</code></pre>
+<p>Use synthetic entries for this exercise. In a shared environment, avoid printing transaction data to general-purpose logs. The server orders entries by time and ID so ties have a consistent order. Retain the same account and filters across pages. For a monthly statement, use timezone-aware boundaries, with an inclusive start and exclusive end. A live wallet can change while you read it. Choose a fixed end time for repeatable reporting.</p>
+<p><strong>Exercise.</strong> The statement includes a transfer and a capture but no release entry. Does this prove the reservation is still active? Which method would you call to find out?</p>
+<p><a href="https://github.com/itzgeebee/SafeLedger/blob/v0.2.0/sdk/python/safeledger/__init__.py">Source · client methods and errors</a></p>
+</main><footer>SafeLedger · 0.2.0 <span>16</span></footer></section><section id="c08"><header><a href="#toc">Contents</a><span>08 / Isolate two businesses</span></header><main><h1>Isolate two businesses</h1><h2>Make a routing error observable</h2>
+<p>Imagine two businesses named default and west. Put a user with the same identifier in each database, then give the two wallets different histories. If a query selects the wrong database you want to see a wrong answer in the test immediately. Generating different identifiers might hide the mistake behind a missing record.</p>
+<p><svg role="img" aria-label="!Tenant header|Configured pool|Binding check" viewBox="0 0 650 130"><defs><marker id="arrow08" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#117360"/></marker></defs><path d="M194 64H225" stroke="#117360" stroke-width="2" marker-end="url(#arrow08)"/><path d="M422 64H453" stroke="#117360" stroke-width="2" marker-end="url(#arrow08)"/><rect x="0" y="40" width="194" height="48" rx="8" fill="#d5eee6"/><text x="97" y="69" text-anchor="middle">Tenant header</text><rect x="228" y="40" width="194" height="48" rx="8" fill="#d5eee6"/><text x="325" y="69" text-anchor="middle">Configured pool</text><rect x="456" y="40" width="194" height="48" rx="8" fill="#ffe2ae"/><text x="553" y="69" text-anchor="middle">Binding check</text></svg></p>
+<p>The server reads a single X-Tenant-ID header. If absent, it selects default. An unknown or repeated selector returns 400. The header can name a pool from configuration. It cannot supply a connection string. Before serving a request, the application checks a singleton binding in the selected database. A mismatch indicates a deployment problem and returns 503.</p>
+<p>Routing alone would allow any caller to select a company and operate there. Tenant-aware login tokens and scoped key checks are the next boundary. Ownership and the requested action still matter. An operator role is checked against the current database. A user who can view one company’s operations does not automatically gain another’s permissions.</p>
+<p>A database per business also changes the costs of scaling. Each API replica can create a pool per configured tenant. Budget these connections together with worker, migration and administrative sessions. Sharing the API process and signing secret leaves common failure modes. Use separate deployments where customers require independent trust boundaries.</p>
+</main><footer>SafeLedger · 0.2.0 <span>17</span></footer></section><section id="c081"><header><a href="#toc">Contents</a><span>08 / Isolate two businesses</span></header><main><h2>A two-tenant acceptance test</h2>
+<p>Work with new disposable databases. The migration initially binds each to default. In the new west database only, a provisioning role changes the binding once before any traffic. Expect exactly one returned row. Never reuse an existing tenant’s name for another business.</p>
+<pre><code class="language-sql">UPDATE tenant_binding SET name = 'west'
+WHERE singleton AND name = 'default'
+RETURNING name;
+</code></pre>
+<p>Set the default API URL back to the original database. Configure the extra pool under the name west in TENANT_DATABASES. Each tenant also needs its own worker pair and receiver configuration. Test both routes before provisioning users.</p>
+<pre><code class="language-bash">curl -i -H 'X-Tenant-ID: west' \
+  http://127.0.0.1:8000/health/ready
+pytest -q app/tests/test_integrations.py -k tenant_isolation
+</code></pre>
+<p>Try the four combinations below with separate credentials. Verify both the HTTP response and the state left in each database. A denial should have no financial side effects.</p>
+<table>
+<thead>
+<tr>
+<th>Credential</th>
+<th>Route</th>
+<th>Expected observation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Default owner</td>
+<td>Default</td>
+<td>Only the default wallet</td>
+</tr>
+<tr>
+<td>West owner</td>
+<td>West</td>
+<td>Only the west wallet</td>
+</tr>
+<tr>
+<td>Default owner</td>
+<td>West</td>
+<td>No access</td>
+</tr>
+<tr>
+<td>West owner</td>
+<td>Default</td>
+<td>No access</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Exercise.</strong> An operator correctly configured the API pools but forgot to change the maintenance worker’s tenant name for west. What fails, and where would you look for evidence?</p>
+<p><a href="https://github.com/itzgeebee/SafeLedger/blob/v0.2.0/docs/INTEGRATIONS.md">Guide · provisioning, credentials and operators</a></p>
+</main><footer>SafeLedger · 0.2.0 <span>18</span></footer></section><section id="c09"><header><a href="#toc">Contents</a><span>09 / When a webhook arrives twice</span></header><main><h1>When a webhook arrives twice</h1><h2>A second commit across the network</h2>
+<p>Ada’s capture succeeds at 14:00. A merchant asks why their dispatch system still says unpaid. Start with two independent facts. PostgreSQL committed the payment. The warehouse has yet to confirm what it received.</p>
+<p><svg role="img" aria-label="!Commit and enqueue|Lease event|Receiver commit" viewBox="0 0 650 130"><defs><marker id="arrow09" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#117360"/></marker></defs><path d="M194 64H225" stroke="#117360" stroke-width="2" marker-end="url(#arrow09)"/><path d="M422 64H453" stroke="#117360" stroke-width="2" marker-end="url(#arrow09)"/><rect x="0" y="40" width="194" height="48" rx="8" fill="#d5eee6"/><text x="97" y="69" text-anchor="middle">Commit and enqueue</text><rect x="228" y="40" width="194" height="48" rx="8" fill="#d5eee6"/><text x="325" y="69" text-anchor="middle">Lease event</text><rect x="456" y="40" width="194" height="48" rx="8" fill="#ffe2ae"/><text x="553" y="69" text-anchor="middle">Receiver commit</text></svg></p>
+<p>A trigger inserts an outbox row inside the originating transaction. A rollback removes both effects. A stopped worker leaves a backlog that survives a restart. This closes the gap where a process could commit a capture and crash before scheduling its notification.</p>
+<p>One capture produces a journal event and a hold event. They share a business cause but carry distinct event IDs. A warehouse that ships on either event risks shipping twice even with perfect event deduplication. Choose the authoritative event for each business action and enforce uniqueness on the order as well.</p>
+<p>The worker leases an event for 60 seconds and limits each request to 15 seconds. After failure it schedules retries at successive delays of 5, 10, 20 and 40 seconds. Five unsuccessful attempts exhaust the automatic budget. If a worker vanishes after the receiver commits, another can claim the event when the lease expires.</p>
+<p><strong>Design question.</strong> What should the receiver do when a legitimate delivery arrives before a related event? Store the fact and resolve dependencies by identifier. Arrival order carries no guarantee.</p>
+<p><a href="https://github.com/itzgeebee/SafeLedger/blob/v0.2.0/app/outbox.py">Source · delivery worker</a></p>
+</main><footer>SafeLedger · 0.2.0 <span>19</span></footer></section><section id="c091"><header><a href="#toc">Contents</a><span>09 / When a webhook arrives twice</span></header><main><h2>Verify the exact bytes</h2>
+<p>A receiver can change the spacing of JSON simply by serializing it again. Authenticate the bytes received before decoding. This example assumes a case-insensitive header mapping, a byte secret and a synchronized clock. The five-minute tolerance is an illustrative receiver policy.</p>
+<pre><code class="language-python">import hmac, json, time
+
+def verified_event(headers, body, secret):
+    stamp = headers[&quot;X-SafeLedger-Timestamp&quot;]
+    supplied = headers[&quot;X-SafeLedger-Signature&quot;]
+    if abs(time.time() - int(stamp)) &gt; 300:
+        raise ValueError(&quot;outside delivery window&quot;)
+    message = stamp.encode(&quot;ascii&quot;) + b&quot;.&quot; + body
+    expected = hmac.digest(secret, message, &quot;sha256&quot;).hex()
+    if not hmac.compare_digest(expected, supplied):
+        raise ValueError(&quot;signature mismatch&quot;)
+    event = json.loads(body)
+    if event[&quot;id&quot;] != headers[&quot;X-SafeLedger-Id&quot;]:
+        raise ValueError(&quot;event ID mismatch&quot;)
+    return event
+</code></pre>
+<p>Reject malformed requests. Validate the event schema and scope the receiver to the trusted installation. In one database transaction, insert a receipt under a unique event ID and apply the local change only if the insert wins. Acknowledge with a 2xx after commit. For a remote shipment, persist a separate dispatch job and give the carrier a stable order key.</p>
+<p><strong>Exercise.</strong> The warehouse commits the first request but its response takes 20 seconds. Predict the receipt count after a successful second attempt. Which clock triggered the retry?</p>
+<p><a href="https://github.com/itzgeebee/SafeLedger/blob/v0.2.0/app/tests/test_outbox.py">Lab · delivery cases</a></p>
+</main><footer>SafeLedger · 0.2.0 <span>20</span></footer></section><section id="c10"><header><a href="#toc">Contents</a><span>10 / Reconstruct the balance</span></header><main><h1>Reconstruct the balance</h1><h2>The projection is a claim</h2>
+<p>Imagine that the statement ends at ₦84 while the balance row says ₦89. The difference matches the capture. That coincidence makes a good search term and a poor justification for a second debit.</p>
+<p><svg role="img" aria-label="!Journal totals|Compare by wallet|Alert on drift" viewBox="0 0 650 130"><defs><marker id="arrow10" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#117360"/></marker></defs><path d="M194 64H225" stroke="#117360" stroke-width="2" marker-end="url(#arrow10)"/><path d="M422 64H453" stroke="#117360" stroke-width="2" marker-end="url(#arrow10)"/><rect x="0" y="40" width="194" height="48" rx="8" fill="#d5eee6"/><text x="97" y="69" text-anchor="middle">Journal totals</text><rect x="228" y="40" width="194" height="48" rx="8" fill="#d5eee6"/><text x="325" y="69" text-anchor="middle">Compare by wallet</text><rect x="456" y="40" width="194" height="48" rx="8" fill="#ffe2ae"/><text x="553" y="69" text-anchor="middle">Alert on drift</text></svg></p>
+<p>A projection stores the result of earlier work so readers can avoid adding up every entry. Reconciliation repeats that work independently. Its unit of comparison is the account and currency. Combine two wallets and equal errors in opposite directions can hide each other.</p>
+<table>
+<thead>
+<tr>
+<th>Ledger</th>
+<th>Cached</th>
+<th>Interpretation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>84</td>
+<td>89</td>
+<td>Cache exceeds history by 5</td>
+</tr>
+<tr>
+<td>84</td>
+<td>absent</td>
+<td>Projection missing</td>
+</tr>
+<tr>
+<td>absent</td>
+<td>5</td>
+<td>No entries explain the 5</td>
+</tr>
+<tr>
+<td>84</td>
+<td>84</td>
+<td>Posted amounts agree</td>
+</tr>
+</tbody>
+</table>
+<p>The last row still allows a broken hold or a duplicated business instruction that posted correctly twice. Test reservations, request identity and provider settlement separately. External reconciliation needs an external record, with an amount, currency and reference that can be matched to the internal transaction.</p>
+<p>A maintenance pass opens an alert and emits <code>balance.drift_detected</code>. A matching observation on the next scan leaves the alert open without repeating the same notification. Changed discrepancies produce fresh evidence. A clean scan resolves the alert and reports the previous discrepancy.</p>
+<p><a href="https://github.com/itzgeebee/SafeLedger/blob/v0.2.0/app/maintenance.py">Source · maintenance</a></p>
+</main><footer>SafeLedger · 0.2.0 <span>21</span></footer></section><section id="c101"><header><a href="#toc">Contents</a><span>10 / Reconstruct the balance</span></header><main><h2>Read the comparison as a query</h2>
+<p>Run this read-only comparison in the isolated laboratory. A full join keeps accounts that exist on just one side. SQL’s ordinary inequality returns unknown for a null operand. The distinctness test makes a missing cached value visible.</p>
+<pre><code class="language-sql">WITH totals AS (
+    SELECT account_id, currency,
+           SUM(CASE WHEN entry_type = 'CREDIT'
+                    THEN amount ELSE -amount END) AS expected
+    FROM ledger_entries
+    GROUP BY account_id, currency
+)
+SELECT account_id, currency,
+       COALESCE(expected, 0) AS ledger_balance,
+       balance AS cached_balance
+FROM totals FULL JOIN balances USING (account_id, currency)
+WHERE balance IS DISTINCT FROM COALESCE(expected, 0);
+</code></pre>
+<p>Zero rows mean the comparison found no discrepancy in its snapshot. Record the database binding and scan time. A quiet dashboard can also mean that a worker stopped yesterday.</p>
+<p>If a difference appears, preserve the observations and identify the affected writers. Check the original journal header, all linked entries, any reversal and the captured hold. Isolate writes before a reviewed repair. The scanner reports differences and leaves balances untouched. Verify the repair with a new comparison, a fresh maintenance pass and the resolution event.</p>
+<p><strong>Exercise.</strong> Replace the full join with an inner join on paper. Which two failure cases in the table disappear? Why is a missing balance different from a balance of zero?</p>
+<p><a href="https://github.com/itzgeebee/SafeLedger/blob/v0.2.0/app/db/reconcile.sql">Source · complete reconciliation query</a></p>
+</main><footer>SafeLedger · 0.2.0 <span>22</span></footer></section><section id="c11"><header><a href="#toc">Contents</a><span>11 / Operate a tenant</span></header><main><h1>Operate a tenant</h1><h2>Separate three health questions</h2>
+<p>During a rehearsal you can read a wallet, but a receiver has seen nothing for twelve minutes. Restarting the API first may erase useful evidence while leaving the faulty component untouched.</p>
+<p><svg role="img" aria-label="!Probe the API|Check heartbeats|Trace event ID" viewBox="0 0 650 130"><defs><marker id="arrow11" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#117360"/></marker></defs><path d="M194 64H225" stroke="#117360" stroke-width="2" marker-end="url(#arrow11)"/><path d="M422 64H453" stroke="#117360" stroke-width="2" marker-end="url(#arrow11)"/><rect x="0" y="40" width="194" height="48" rx="8" fill="#d5eee6"/><text x="97" y="69" text-anchor="middle">Probe the API</text><rect x="228" y="40" width="194" height="48" rx="8" fill="#d5eee6"/><text x="325" y="69" text-anchor="middle">Check heartbeats</text><rect x="456" y="40" width="194" height="48" rx="8" fill="#ffe2ae"/><text x="553" y="69" text-anchor="middle">Trace event ID</text></svg></p>
+<p>Start with the tenant route and its readiness result. The migration job owns schema changes. The running API and workers use a separate role. A readiness failure after an upgrade warrants checking the migration and tenant binding before routing traffic.</p>
+<p>Then inspect the authenticated operations view. A stale outbox heartbeat crosses the staging threshold after 60 seconds. Maintenance gets 180 seconds. Replicas share a heartbeat by worker kind in each database. One healthy sibling can mask a dead process, so retain a per-process liveness check.</p>
+<p>Finally inspect the oldest undelivered event, attempt count and receiver receipt. A healthy worker can repeatedly encounter a destination that rejects every request. Record the first failure and the last successful event. Check for a deployment, secret rotation or routing change between those times.</p>
+<pre><code class="language-bash">curl --fail -H 'X-Tenant-ID: west' \
+  http://127.0.0.1:8000/health/ready
+pytest -q app/tests/test_health_api.py app/tests/test_rate_limit.py
+</code></pre>
+<p>Use west only after the provisioning exercise. The default laboratory uses default.</p>
+<p><a href="https://github.com/itzgeebee/SafeLedger/blob/v0.2.0/docs/STAGING.md">Runbook · staging</a></p>
+</main><footer>SafeLedger · 0.2.0 <span>23</span></footer></section><section id="c111"><header><a href="#toc">Contents</a><span>11 / Operate a tenant</span></header><main><h2>An operator’s decision record</h2>
+<p>An exhausted delivery needs an explanation. Start with the event UUID and compare it with the receiver’s durable record. Search the operator console by the exact reference or identifier. The payment’s existence answers a different question from the notification’s fate.</p>
+<pre><code class="language-sql">SELECT id, kind, created_at, attempts, next_attempt,
+       failed_at, last_error
+FROM outbox_events
+WHERE delivered_at IS NULL
+ORDER BY created_at
+LIMIT 20;
+</code></pre>
+<p>If the receiver already acted, verify that another delivery is safe before proceeding. If it rejected the request, correct the underlying failure. An authorized operator can request redelivery of a failed event with a reason through <code>POST /api/v1/operations/events/{event_id}/redeliver</code>. Retain the event ID in the incident record. Check the new delivery result and the receiver’s receipt independently.</p>
+<p>Allow for traffic controls. Staging and production share a fixed-minute allowance of 60 requests per tenant and peer IP across replicas. A proxy can collapse many users into one peer. Record the observed peer and window before attributing a burst of throttling to one customer. Retain request IDs while excluding secrets and sensitive bodies from shared logs.</p>
+<p><strong>Exercise.</strong> A tenant’s outbox heartbeat is ten seconds old. The oldest pending event is twenty minutes old. Name two observations that would distinguish a receiver failure from queue congestion.</p>
+<p><a href="https://github.com/itzgeebee/SafeLedger/blob/v0.2.0/docs/INTEGRATIONS.md">Guide · operator tools</a></p>
+</main><footer>SafeLedger · 0.2.0 <span>24</span></footer></section><section id="c12"><header><a href="#toc">Contents</a><span>12 / Prove what survives</span></header><main><h1>Prove what survives</h1><h2>The experiment behind a release</h2>
+<p>A green check means very little until you know what would make it turn red. The <a href="https://github.com/itzgeebee/SafeLedger/actions/runs/51032454130">v0.2.0 run</a> passed 258 tests in each of two environments pairing Python 3.11 with PostgreSQL 15 and Python 3.12 with PostgreSQL 16. That gives two observations of the same suite. Count each behavior once.</p>
+<p><svg role="img" aria-label="!Seed and post|Restore in isolation|Compare nine tables" viewBox="0 0 650 130"><defs><marker id="arrow12" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#117360"/></marker></defs><path d="M194 64H225" stroke="#117360" stroke-width="2" marker-end="url(#arrow12)"/><path d="M422 64H453" stroke="#117360" stroke-width="2" marker-end="url(#arrow12)"/><rect x="0" y="40" width="194" height="48" rx="8" fill="#d5eee6"/><text x="97" y="69" text-anchor="middle">Seed and post</text><rect x="228" y="40" width="194" height="48" rx="8" fill="#d5eee6"/><text x="325" y="69" text-anchor="middle">Restore in isolation</text><rect x="456" y="40" width="194" height="48" rx="8" fill="#ffe2ae"/><text x="553" y="69" text-anchor="middle">Compare nine tables</text></svg></p>
+<p>The recovery drill upgrades a disposable database through an older revision to head and checks for migration drift. It funds accounts, creates a reservation and captures part of it. Eight clients then exercise posting. The source begins at ₦100, reserves ₦60, pays ₦10 from the hold and sends ₦10 in aggregate. Its journal should explain ₦80, of which ₦50 is still held. Only ₦30 can be spent.</p>
+<p>The drill takes a custom-format dump, restores it in a single transaction into a second database, compares snapshots across nine tables and runs the reconciliation query there. The comparison can catch missing history even if a restore loses equal debit and credit entries that would cancel in a total.</p>
+<pre><code class="language-bash"># In the disposable test environment from chapter 1
+pytest -q
+</code></pre>
+<p>Read <a href="https://github.com/itzgeebee/SafeLedger/blob/v0.2.0/ci/drill.py">the drill</a> before running it. It needs local PostgreSQL tools and permission to create and drop temporary databases. Keep outbound delivery disabled in recovery environments.</p>
+</main><footer>SafeLedger · 0.2.0 <span>25</span></footer></section><section id="c121"><header><a href="#toc">Contents</a><span>12 / Prove what survives</span></header><main><h2>Measure what changes with history</h2>
+<p>In one local rehearsal, 100 postings with eight clients yielded 102.9 postings per second and a 95th percentile latency of 192.66 ms. Restore and verification took 1.02 seconds. A separate measurement varied the number of historical entries and timed 15 warm balance snapshots per account.</p>
+<table>
+<thead>
+<tr>
+<th>Entries</th>
+<th>Median snapshot time</th>
+<th>Growth from first run</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>100</td>
+<td>0.73 ms</td>
+<td>1×</td>
+</tr>
+<tr>
+<td>10,000</td>
+<td>2.97 ms</td>
+<td>4.1×</td>
+</tr>
+<tr>
+<td>100,000</td>
+<td>24.49 ms</td>
+<td>33.5×</td>
+</tr>
+</tbody>
+</table>
+<p>The dataset grew a thousandfold. Fixed costs loom large at the smallest size. A balance query that sums history still needs to visit rows as that history grows. Three warm measurements cannot tell you how a busy customer database will behave during a backup.</p>
+<p>Repeat the experiment with hot accounts, many independent wallets and a stalled receiver. Keep hardware and software versions fixed. Record queue age, lock waits, failed operations and tail latency alongside throughput. Reconcile after every run. A fast result with a missing credit fails the experiment.</p>
+<p>For recovery planning, start the timer at incident detection. Include provisioning, secret recovery, checking tenant bindings, accounting for external activity since the backup, fencing old writers and authorizing cutover. Define acceptable downtime and data loss with the service owner before measuring.</p>
+<p><strong>Exercise.</strong> A backup precedes a successful delivery by one minute. After restore the event appears pending. What must be checked before workers restart?</p>
+<p><a href="https://github.com/itzgeebee/SafeLedger/blob/v0.2.0/docs/STAGING.md">Procedure · recovery</a></p>
+</main><footer>SafeLedger · 0.2.0 <span>26</span></footer></section><section id="c13"><header><a href="#toc">Contents</a><span>13 / Ship a reproducible result</span></header><main><h1>Ship a reproducible result</h1><h2>From a Git tag to a running client</h2>
+<p>A tag identifies a source tree. A wheel contains the files Python installs. A source distribution supplies the inputs for a build. A reviewer needs a way to connect each of these things to the code that was tested.</p>
+<p><svg role="img" aria-label="!Tagged release|Check both files|Install and import" viewBox="0 0 650 130"><defs><marker id="arrow13" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#117360"/></marker></defs><path d="M194 64H225" stroke="#117360" stroke-width="2" marker-end="url(#arrow13)"/><path d="M422 64H453" stroke="#117360" stroke-width="2" marker-end="url(#arrow13)"/><rect x="0" y="40" width="194" height="48" rx="8" fill="#d5eee6"/><text x="97" y="69" text-anchor="middle">Tagged release</text><rect x="228" y="40" width="194" height="48" rx="8" fill="#d5eee6"/><text x="325" y="69" text-anchor="middle">Check both files</text><rect x="456" y="40" width="194" height="48" rx="8" fill="#ffe2ae"/><text x="553" y="69" text-anchor="middle">Install and import</text></svg></p>
+<p>The v0.2.0 release carries a server wheel and two client distributions. The publishing workflow downloads only the client files, verifies both SHA-256 digests against reviewed constants and uses a GitHub Actions identity trusted by PyPI. That publishing workflow was added after the tag. Look on main for the release automation and at the tag for the product code.</p>
+<pre><code class="language-bash">python3.11 -m venv client-lab
+source client-lab/bin/activate
+python -m pip install safeledger-client==0.2.0
+python -m pip check
+python -c 'from safeledger import Client; print(Client)'
+</code></pre>
+<p>This proves the package can be installed and imported in your environment. To check the protocol, use the statement reader in chapter 7 against your own test server. Repeat with a key lacking the required scope. Capture both outcomes with credentials removed.</p>
+<p>For manual artifact review, download the wheel, source archive and SHA256SUMS from <a href="https://github.com/itzgeebee/SafeLedger/releases/tag/v0.2.0">GitHub Releases</a>. Compare the client digests with <a href="https://pypi.org/project/safeledger-client/0.2.0/#files">PyPI’s file details</a>. A digest establishes byte equality. The provenance of the expected value still matters.</p>
+<p><a href="https://github.com/itzgeebee/SafeLedger/blob/main/.github/workflows/publish-pypi.yml">Source · publisher</a></p>
+</main><footer>SafeLedger · 0.2.0 <span>27</span></footer></section><section id="c131"><header><a href="#toc">Contents</a><span>13 / Ship a reproducible result</span></header><main><h2>Capstone · explain Ada’s ₦59</h2>
+<p>Return to the opening question. Give one classmate the role of customer, another the role of operator and a third the role of integration engineer. Use only the disposable environment. Ask each person to write a conclusion before comparing notes.</p>
+<p><strong>Customer.</strong> Write the timeline using one line per action. Mark the point at which the customer sees ₦59. State the amounts that have settled inside the ledger and the amount that the merchant can still collect.</p>
+<p><strong>Operator.</strong> Inspect the statement and corresponding hold. Compare the cached amount with the journal. Find both event IDs for the capture. Show what you can conclude if only one event has been acknowledged. Name an external record that would be needed to prove actual delivery of goods.</p>
+<p><strong>Integrator.</strong> Retry the original partial capture after the release. Compare the response with a fresh hold read. Demonstrate with a count that no second posting occurred. Explain why deduplication by order alone could suppress legitimate installments.</p>
+<p><strong>Exercise.</strong> Write a regression test plan for the case in which the receiver commits and loses its reply. Include one assertion that would fail even if the final balance looks right.</p>
+<p>To contribute, <a href="https://github.com/itzgeebee/SafeLedger/issues">open an issue</a> with the version, minimal synthetic inputs, expected invariant and actual result. Add the failing test on a branch, make the smallest fix and share the commands and outcomes in a pull request. Keep private identifiers out of public reports.</p>
+</main><footer>SafeLedger · 0.2.0 <span>28</span></footer></section><section id="c14"><header><a href="#toc">Contents</a><span>14 / Worked answers</span></header><main><h1>Worked answers</h1><h2>Accounting and the API</h2>
+<p><strong>01 · Spending limit.</strong> Available is 42 − 12 = ₦30. The transfer and fee together must fit, so the maximum principal is ₦28. A transfer of ₦29 would consume ₦31.</p>
+<p><strong>02 · Zero fee.</strong> The fee credit disappears. The sender debit falls from ₦11 to ₦10 and the recipient still gets ₦10. Two entries remain, equal and opposite.</p>
+<p><strong>03 · Scope of a sum.</strong> The differences are +1 and −1. Summing across both transactions produces zero. Group by header and currency to expose both violations. Also check that each header has enough entries.</p>
+<p><strong>04 · Competing spend.</strong> Different keys express different intentions. One ₦61 debit leaves ₦39. The second cannot spend ₦61. Only one new header should commit. Two identical requests under one key could instead share the successful receipt.</p>
+<p><strong>05 · Two installments.</strong> Posted is 89 − 5 − 7 = ₦77. Held is 30 − 12 = ₦18. Available is ₦59. Expiry frees the remaining ₦18 and leaves ₦77 available. The statement shows two captures. The reservation and expiry change availability without moving posted funds.</p>
+<p><strong>06 · Reversal.</strong> The merchant retains the separate ₦5 capture. The reversal offsets the ₦10 payment and ₦1 fee. A retry adds zero headers after the first reversal succeeds.</p>
+<p><strong>07 · Missing release.</strong> A statement alone cannot distinguish an active reservation from a released one. Read <code>await api.hold(hid)</code> and inspect status and remaining amount at the time of the query.</p>
+</main><footer>SafeLedger · 0.2.0 <span>29</span></footer></section><section id="c141"><header><a href="#toc">Contents</a><span>14 / Worked answers</span></header><main><h2>Operations and the capstone</h2>
+<p><strong>08 · Wrong worker.</strong> The configured tenant conflicts with the west database binding. Check the startup failure and maintenance heartbeat in west. A healthy API pool cannot perform the missing scheduled scan.</p>
+<p><strong>09 · Slow acknowledgement.</strong> The worker’s 15-second request limit expires before the 20-second response. A unique receipt and atomic local processing leave one receipt and one effect after both attempts.</p>
+<p><strong>10 · Missing rows.</strong> An inner join drops the ledger-only wallet and the cache-only wallet. An explicit zero is a recorded projection. An absent row leaves no such evidence.</p>
+<p><strong>11 · Old queue.</strong> Compare attempt counts and response errors with receiver logs. Repeated rejections point to the destination or its configuration. Many untouched events alongside successful sends and rising queue age suggest demand is exceeding delivery capacity.</p>
+<p><strong>12 · Recovery point.</strong> Match the stable event ID against the receiver’s receipt and check downstream work. Confirm the receiver still deduplicates that ID and the old workers are fenced. Reconcile all activity after the snapshot before enabling delivery.</p>
+<p><strong>13 · Lost reply.</strong> Make the receiver commit a receipt and dispatch job, then discard its first reply. Deliver the same event again. Assert two observed attempts, one durable receipt, one dispatch job and one capture posting. A duplicate shipment can escape every balance check.</p>
+<p><strong>Ada’s answer.</strong> After paying ₦11 and collecting ₦5 from the reservation, ₦84 remains posted. The remaining ₦25 promise explains why only ₦59 is available. Releasing it restores availability to ₦84. A warehouse receipt or proof of delivery is still needed to answer whether the goods arrived.</p>
+<p><a href="https://github.com/itzgeebee/SafeLedger">Return to the project</a></p>
+</main><footer>SafeLedger · 0.2.0 <span>30</span></footer></section></body></html>
