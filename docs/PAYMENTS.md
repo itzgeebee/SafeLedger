@@ -7,7 +7,11 @@ Back up the database and pause writers. Run `alembic upgrade head` and
 Older processes do not account for held funds. Creating the statement index
 may block writes on large histories. The migration publishes only new changes.
 
-Stop the worker and writers before downgrading. Resolve active holds and all
+The P3 migration backfills captured totals without emitting historical events.
+Downgrading P3 refuses to discard expiry terms, partial captures, keyed capture
+receipts or open alerts. Plan to restore from backup if needed.
+
+Stop the workers and writers before downgrading. Resolve active holds and all
 undelivered events first. The downgrade checks both conditions and removes
 hold history and delivery receipts. Archive them before downgrading.
 
@@ -35,13 +39,26 @@ Changed terms return HTTP 409. The key remains reserved for the life of the reco
 | Request | Result |
 | --- | --- |
 | GET /api/v1/holds/{id} | Read the owner's hold |
-| POST /api/v1/holds/{id}/capture | Post the full transfer and return its transaction ID |
-| POST /api/v1/holds/{id}/release | Free the full amount without a journal entry |
+| POST /api/v1/holds/{id}/capture | Capture all remaining funds or a specified amount |
+| POST /api/v1/holds/{id}/release | Free the remaining amount without a journal entry |
 
-Transition requests have no body. Retry the same action by hold ID. Repeating
-the winning action returns its result. The opposite action returns HTTP 409.
-Holds require explicit resolution. This version has no automatic expiry,
-partial capture or hold fees. A deactivated source can still release funds.
+Omit the capture body to collect the outstanding amount. Release also takes
+no body. Repeat either terminal action by hold ID. The opposite action returns
+HTTP 409. A deactivated source can still release funds.
+
+For a partial capture send `{"amount":"20.00"}` and a fresh `Idempotency-Key`
+for each installment. Retry with the same key and amount to receive the
+original receipt even after release or expiry. Changing the request for a
+used key returns 409. Amounts must be positive and within the remaining
+reservation. Each successful capture posts a separate transaction. Read
+the hold for current `captured_amount`, `remaining_amount` and the latest
+capture's `transaction_id`. Partial holds stay `reserved`.
+
+Set optional `expires_at` on reservation to a future timestamp with timezone,
+such as `2030-01-01T12:00:00Z`. Without it, the hold has no deadline. At
+expiry the remaining funds are immediately available and new captures fail.
+The [maintenance worker](OPERATION.md#tenant-maintenance) records the terminal
+state and queues the expiry event. Earlier captures remain posted.
 
 ## Read balances and statements
 
@@ -59,16 +76,15 @@ Available funds limit user debits including fees and reversals.
 
 `GET /api/v1/accounts/{id}/statement?limit=50` returns the owner's posted
 entries newest first. Administrators may also read statements. Each row is one
-journal leg. A reversal includes `reversal_of`. Pending and released holds
-have no statement entries. Optional timezone-aware `start` and `end` timestamps
+journal leg. A reversal includes `reversal_of`. Only captured installments appear on statements. Optional timezone-aware `start` and `end` timestamps
 include the start and exclude the end. Supply `next_cursor` as `cursor` on the
 next request with the same account and filters. Stop when it is null.
 Limits range from 1 to 100. Time ties use the entry UUID.
 
 ## Deliver events
 
-Database triggers enqueue `journal.posted`, `hold.reserved`, `hold.captured`
-and `hold.released` inside the originating transaction. Capture produces both
+Database triggers enqueue `journal.posted`, `hold.reserved`, `hold.captured`,
+`hold.partially_captured`, `hold.expired` and `hold.released` inside the originating transaction. Capture produces both
 a journal event and a hold event. Events accumulate even with no worker running.
 
 For one trusted receiver covering this entire installation, supply `DATABASE_URL`,

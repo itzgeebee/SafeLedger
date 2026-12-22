@@ -13,6 +13,7 @@ from app.middleware.auth import CurrentUser, verify_jwt
 from app.middleware.rate_limit import rate_limit
 from app.models import Hold, LedgerEntry, OutboxEvent, User
 from app.models.ledger_entry import Journal
+from app.models.payments import BalanceAlert, HoldCapture
 
 router = APIRouter(tags=["Operations"])
 STATIC = Path(__file__).resolve().parents[2] / "operations"
@@ -56,12 +57,16 @@ async def operations(
         identifier = UUID(q)
     except ValueError:
         identifier = None
-    pending = Hold.status == "reserved"
+    pending = Hold.active()
     failed = OutboxEvent.failed_at.is_not(None)
     counts = (
         (
             await db.execute(
                 select(
+                    select(func.count())
+                    .select_from(BalanceAlert)
+                    .scalar_subquery()
+                    .label("drift"),
                     select(func.count())
                     .select_from(Journal)
                     .scalar_subquery()
@@ -88,13 +93,13 @@ async def operations(
         .one()
     )
     totals = await db.execute(
-        select(Hold.currency, func.sum(Hold.amount))
+        select(Hold.currency, func.sum(Hold.amount - Hold.captured_amount))
         .where(pending)
         .group_by(Hold.currency)
         .order_by(Hold.currency)
     )
     journal = select(Journal)
-    holds = select(Hold)
+    holds = select(Hold, pending.label("active"))
     failures = select(OutboxEvent).where(failed)
     if q:
         journal = journal.where(
@@ -107,6 +112,13 @@ async def operations(
             or_(
                 Hold.reference == q,
                 Hold.id == identifier if identifier else False,
+                Hold.id.in_(
+                    select(HoldCapture.hold_id).where(
+                        HoldCapture.transaction_id == identifier
+                    )
+                )
+                if identifier
+                else False,
                 Hold.transaction_id == identifier if identifier else False,
             )
         )
@@ -145,6 +157,26 @@ async def operations(
         tenant=tenant,
         counts=dict(counts),
         held={c: str(n) for c, n in totals},
+        alerts=[
+            dict(
+                account_id=a.account_id,
+                currency=a.currency,
+                detected_at=a.detected_at,
+                ledger_balance=str(a.ledger_balance),
+                cached_balance=None
+                if a.cached_balance is None
+                else str(a.cached_balance),
+            )
+            for a in await db.scalars(
+                select(BalanceAlert)
+                .order_by(
+                    BalanceAlert.detected_at,
+                    BalanceAlert.account_id,
+                    BalanceAlert.currency,
+                )
+                .limit(25)
+            )
+        ],
         postings=[
             dict(
                 id=j.transaction_id,
@@ -160,7 +192,12 @@ async def operations(
             dict(
                 id=h.id,
                 reference=h.reference,
-                status=h.status,
+                status="expired" if h.status == "reserved" and not active else h.status,
+                remaining_amount=str(h.amount - h.captured_amount)
+                if active
+                else "0.00",
+                captured_amount=str(h.captured_amount),
+                expires_at=h.expires_at,
                 amount=str(h.amount),
                 currency=h.currency,
                 time=h.created_at,
@@ -168,7 +205,7 @@ async def operations(
                 source=h.source_account_id,
                 destination=h.destination_account_id,
             )
-            for h in await db.scalars(
+            for h, active in await db.execute(
                 holds.order_by(Hold.created_at.desc(), Hold.id.desc()).limit(25)
             )
         ],

@@ -39,6 +39,19 @@ class TransferService:
         idempotency_key: str,
         is_external: bool = False,
     ) -> TransferResponse:
+        response, _ = await self.execute_with_outcome(
+            payload=payload, idempotency_key=idempotency_key, is_external=is_external
+        )
+        return response
+
+    async def execute_with_outcome(
+        self,
+        *,
+        payload: TransferRequest | Transfer,
+        idempotency_key: str,
+        is_external: bool = False,
+    ) -> tuple[TransferResponse, bool]:
+        """Return the result and whether it was replayed, for audit attribution."""
         if not self.actor.has_scope("transfers:write"):
             raise UnauthorizedActionError("Transfer scope required")
         operation = "external" if is_external else "transfer"
@@ -50,8 +63,8 @@ class TransferService:
         # to preserve Decimal precision in hash calculation
         # -----------------------------
 
-        payload_dict["amount"] = str(payload_dict["amount"])
-        payload_dict["fee_amount"] = str(payload_dict["fee_amount"])
+        payload_dict["amount"] = format(payload.amount, ".2f")
+        payload_dict["fee_amount"] = format(payload.fee_amount or Decimal(0), ".2f")
         payload_dict["source_account_id"] = str(payload_dict["source_account_id"])
         payload_dict["destination_account_id"] = (
             "" if is_external else str(payload_dict["destination_account_id"])
@@ -88,7 +101,9 @@ class TransferService:
             )
 
             if existing and existing.response_body:
-                return TransferResponse.model_validate_json(existing.response_body)
+                return TransferResponse.model_validate_json(
+                    existing.response_body
+                ), True
 
             # Resolve destination / fee accounts (may query by type)
             source_id = payload.source_account_id
@@ -100,6 +115,9 @@ class TransferService:
                 destination_id = destination_acc.id
             else:
                 destination_id = payload.destination_account_id
+
+            if source_id == destination_id:
+                raise InvalidTransferError("Source and destination must differ")
 
             fee_account_id = None
             if payload.fee_amount > 0:
@@ -134,16 +152,8 @@ class TransferService:
                 if not is_external and destination.account_type != "USER":
                     raise UnauthorizedActionError("Infrastructure destination denied")
 
-            # Balance check (reads are isolated by the FOR UPDATE lock)
-            await self.balance_service.ensure_sufficient_funds(
-                account_id=source.id,
-                currency=payload.currency,
-                required_amount=total_debit,
-                account_type=source.account_type,
-            )
-            # Reserve idempotency key before persisting ledger entries to
-            # prevent duplicate writes from concurrent transactions.
-
+            # Claim or replay before checking the post-winner balance. A
+            # failed new posting rolls the reservation back in this transaction.
             reservation = await self.idempotency_service.record(
                 key=idempotency_key,
                 scope=scope,
@@ -159,11 +169,21 @@ class TransferService:
                 # existing reservation: if response present, replay; otherwise another
                 # transaction is currently processing this key — treat as duplicate in-flight
                 if record.response_body:
-                    return TransferResponse.model_validate_json(record.response_body)
+                    return TransferResponse.model_validate_json(
+                        record.response_body
+                    ), True
                 record_metric("transfer.idempotency.duplicate_inflight", 1)
                 raise DuplicateTransactionError(
                     "Idempotency key already reserved by another in-flight transaction"
                 )
+
+            # Balance check (reads are isolated by the FOR UPDATE lock)
+            await self.balance_service.ensure_sufficient_funds(
+                account_id=source.id,
+                currency=payload.currency,
+                required_amount=total_debit,
+                account_type=source.account_type,
+            )
 
             # Domain ledger transaction
             ledger_tx = Ledger.transfer(
@@ -204,4 +224,4 @@ class TransferService:
             )
             record_metric("transfer.success", 1, {"currency": payload.currency})
 
-        return response
+        return response, False

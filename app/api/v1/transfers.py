@@ -39,7 +39,7 @@ async def create_p2p_transfer(
     audit = AuditService(db)
 
     try:
-        response = await service.execute(
+        response, replayed = await service.execute_with_outcome(
             payload=payload,
             idempotency_key=idempotency_key,
         )
@@ -51,6 +51,7 @@ async def create_p2p_transfer(
             destination_account_id=str(response.destination_account_id),
             amount=str(response.amount),
             currency=response.currency,
+            replayed=replayed,
             actor_id=current_user.user_id,
             ip_address=get_client_ip(request),
             request_id=get_request_id(request),
@@ -79,7 +80,7 @@ async def create_external_transfer(
     audit = AuditService(db)
 
     try:
-        response = await service.execute(
+        response, replayed = await service.execute_with_outcome(
             payload=payload,
             idempotency_key=idempotency_key,
             is_external=True,
@@ -92,6 +93,7 @@ async def create_external_transfer(
             destination_account_id=str(response.destination_account_id),
             amount=str(response.amount),
             currency=response.currency,
+            replayed=replayed,
             actor_id=current_user.user_id,
             ip_address=get_client_ip(request),
             request_id=get_request_id(request),
@@ -120,7 +122,7 @@ async def reverse_transfer(
     audit = AuditService(db)
 
     try:
-        response = await service.execute(
+        response, replayed = await service.execute_with_outcome(
             original_transaction_id=transaction_id,
             idempotency_key=idempotency_key,
         )
@@ -129,6 +131,7 @@ async def reverse_transfer(
         await audit.log_reversal(
             reversal_transaction_id=str(response.transaction_id),
             original_transaction_id=str(transaction_id),
+            replayed=replayed,
             actor_id=current_user.user_id,
             ip_address=get_client_ip(request),
             request_id=get_request_id(request),
