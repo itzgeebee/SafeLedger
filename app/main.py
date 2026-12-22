@@ -50,7 +50,8 @@ def create_app() -> FastAPI:
     app.include_router(health_router)
     app.include_router(auth_router, prefix="/api/v1")
     app.include_router(transfers_router, prefix="/api/v1")
-    app.include_router(webhooks_router, prefix="/api/v1")
+    if settings.ENV in {"development", "test"} and settings.ENABLE_SIMULATION:
+        app.include_router(webhooks_router, prefix="/api/v1")
     app.include_router(accounts_router, prefix="/api/v1")
 
     return app

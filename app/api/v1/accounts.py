@@ -45,7 +45,7 @@ async def get_account(
     db: AsyncSession = Depends(get_db),
 ):
     """Get account details by ID."""
-    service = AccountsService(db)
+    service = AccountsService(db, actor=current_user)
 
     try:
         account = await service.get_account(account_id)
@@ -66,7 +66,7 @@ async def get_account_balance(
     db: AsyncSession = Depends(get_db),
 ):
     """Get account balance for a specific currency."""
-    service = AccountsService(db)
+    service = AccountsService(db, actor=current_user)
 
     try:
         balance = await service.get_account_balance(account_id, currency)
@@ -91,7 +91,7 @@ async def create_account(
     db: AsyncSession = Depends(get_db),
 ):
     """Create a new account."""
-    service = AccountsService(db)
+    service = AccountsService(db, actor=current_user)
 
     try:
         if payload.account_type != "USER":
@@ -125,7 +125,7 @@ async def deactivate_account(
     db: AsyncSession = Depends(get_db),
 ):
     """Deactivate an account. Deactivated accounts cannot be used in transfers."""
-    service = AccountsService(db)
+    service = AccountsService(db, actor=current_user)
 
     try:
         account = await service.deactivate_account(account_id)
@@ -147,7 +147,7 @@ async def activate_account(
     db: AsyncSession = Depends(get_db),
 ):
     """Activate a deactivated account."""
-    service = AccountsService(db)
+    service = AccountsService(db, actor=current_user)
 
     try:
         account = await service.activate_account(account_id)
@@ -169,7 +169,7 @@ async def get_user_accounts(
     db: AsyncSession = Depends(get_db),
 ):
     """Get all accounts for a specific owner."""
-    service = AccountsService(db)
+    service = AccountsService(db, actor=current_user)
 
     try:
         accounts = await service.get_accounts_by_owner(owner_id)

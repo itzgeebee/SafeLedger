@@ -9,6 +9,7 @@ from uuid import uuid4
 import pytest
 
 from app.domain.exceptions import AccountNotFoundError, InvalidAccountError
+from app.middleware.auth import CurrentUser
 from app.services.accounts_service import AccountsService
 
 
@@ -33,7 +34,9 @@ class TestAccountsServiceGetAccount:
         mock_result.scalar_one_or_none.return_value = mock_account
         mock_session.execute.return_value = mock_result
 
-        service = AccountsService(mock_session)
+        service = AccountsService(
+            mock_session, actor=CurrentUser(user_id="operator", scopes=["admin"])
+        )
 
         with patch.object(service, "accounts_repo"):
             account = await service.get_account(account_id)
@@ -47,7 +50,9 @@ class TestAccountsServiceGetAccount:
         mock_result.scalar_one_or_none.return_value = None
         mock_session.execute.return_value = mock_result
 
-        service = AccountsService(mock_session)
+        service = AccountsService(
+            mock_session, actor=CurrentUser(user_id="operator", scopes=["admin"])
+        )
 
         with pytest.raises(AccountNotFoundError):
             await service.get_account(uuid4())
@@ -64,7 +69,9 @@ class TestAccountsServiceGetBalance:
         """Should return balance for valid account."""
         account_id = uuid4()
 
-        service = AccountsService(mock_session)
+        service = AccountsService(
+            mock_session, actor=CurrentUser(user_id="operator", scopes=["admin"])
+        )
 
         # Mock the dependencies
         service.accounts_repo = AsyncMock()
@@ -91,7 +98,9 @@ class TestAccountsServiceCreateAccount:
     @pytest.mark.asyncio
     async def test_create_user_account_success(self, mock_session):
         """USER account with owner_id should be created."""
-        service = AccountsService(mock_session)
+        service = AccountsService(
+            mock_session, actor=CurrentUser(user_id="operator", scopes=["admin"])
+        )
 
         account = await service.create_account(
             owner_id="user123",
@@ -107,7 +116,9 @@ class TestAccountsServiceCreateAccount:
     @pytest.mark.asyncio
     async def test_create_system_account_success(self, mock_session):
         """SYSTEM account without owner_id should be created."""
-        service = AccountsService(mock_session)
+        service = AccountsService(
+            mock_session, actor=CurrentUser(user_id="operator", scopes=["admin"])
+        )
 
         account = await service.create_account(
             owner_id=None,
@@ -121,7 +132,9 @@ class TestAccountsServiceCreateAccount:
     @pytest.mark.asyncio
     async def test_create_account_invalid_type(self, mock_session):
         """Invalid account type should raise InvalidAccountError."""
-        service = AccountsService(mock_session)
+        service = AccountsService(
+            mock_session, actor=CurrentUser(user_id="operator", scopes=["admin"])
+        )
 
         with pytest.raises(InvalidAccountError) as exc:
             await service.create_account(
@@ -135,7 +148,9 @@ class TestAccountsServiceCreateAccount:
     @pytest.mark.asyncio
     async def test_create_user_account_without_owner_fails(self, mock_session):
         """USER account without owner_id should fail."""
-        service = AccountsService(mock_session)
+        service = AccountsService(
+            mock_session, actor=CurrentUser(user_id="operator", scopes=["admin"])
+        )
 
         with pytest.raises(InvalidAccountError) as exc:
             await service.create_account(
@@ -149,7 +164,9 @@ class TestAccountsServiceCreateAccount:
     @pytest.mark.asyncio
     async def test_create_system_account_with_owner_fails(self, mock_session):
         """SYSTEM account with owner_id should fail."""
-        service = AccountsService(mock_session)
+        service = AccountsService(
+            mock_session, actor=CurrentUser(user_id="operator", scopes=["admin"])
+        )
 
         with pytest.raises(InvalidAccountError) as exc:
             await service.create_account(
@@ -182,7 +199,9 @@ class TestAccountsServiceDeactivate:
         mock_result.scalar_one_or_none.return_value = mock_account
         mock_session.execute.return_value = mock_result
 
-        service = AccountsService(mock_session)
+        service = AccountsService(
+            mock_session, actor=CurrentUser(user_id="operator", scopes=["admin"])
+        )
         account = await service.deactivate_account(account_id)
 
         assert account.is_active is False
@@ -198,7 +217,9 @@ class TestAccountsServiceDeactivate:
         mock_result.scalar_one_or_none.return_value = mock_account
         mock_session.execute.return_value = mock_result
 
-        service = AccountsService(mock_session)
+        service = AccountsService(
+            mock_session, actor=CurrentUser(user_id="operator", scopes=["admin"])
+        )
 
         with pytest.raises(InvalidAccountError) as exc:
             await service.deactivate_account(uuid4())
@@ -227,7 +248,9 @@ class TestAccountsServiceActivate:
         mock_result.scalar_one_or_none.return_value = mock_account
         mock_session.execute.return_value = mock_result
 
-        service = AccountsService(mock_session)
+        service = AccountsService(
+            mock_session, actor=CurrentUser(user_id="operator", scopes=["admin"])
+        )
         account = await service.activate_account(account_id)
 
         assert account.is_active is True
@@ -243,7 +266,9 @@ class TestAccountsServiceActivate:
         mock_result.scalar_one_or_none.return_value = mock_account
         mock_session.execute.return_value = mock_result
 
-        service = AccountsService(mock_session)
+        service = AccountsService(
+            mock_session, actor=CurrentUser(user_id="operator", scopes=["admin"])
+        )
 
         with pytest.raises(InvalidAccountError) as exc:
             await service.activate_account(uuid4())
@@ -267,7 +292,9 @@ class TestAccountsServiceGetByOwner:
         mock_result.scalars.return_value.all.return_value = mock_accounts
         mock_session.execute.return_value = mock_result
 
-        service = AccountsService(mock_session)
+        service = AccountsService(
+            mock_session, actor=CurrentUser(user_id="operator", scopes=["admin"])
+        )
         accounts = await service.get_accounts_by_owner("user123")
 
         assert len(accounts) == 2
@@ -279,7 +306,9 @@ class TestAccountsServiceGetByOwner:
         mock_result.scalars.return_value.all.return_value = []
         mock_session.execute.return_value = mock_result
 
-        service = AccountsService(mock_session)
+        service = AccountsService(
+            mock_session, actor=CurrentUser(user_id="operator", scopes=["admin"])
+        )
         accounts = await service.get_accounts_by_owner("nonexistent")
 
         assert accounts == []

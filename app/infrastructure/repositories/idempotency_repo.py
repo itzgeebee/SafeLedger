@@ -114,6 +114,15 @@ class IdempotencyRepository:
         existing = await self.get_existing(key=key, scope=scope)
 
         if not existing:
+            # Old, global keys have no trusted actor. Never replay their
+            # responses to a different principal or post the debit again.
+            operation, sep, _ = scope.partition(":")
+            if sep and operation in {"transfer", "external", "reversal"}:
+                legacy_scope = "reversal" if operation == "reversal" else "transfer"
+                if await self.get_existing(key=key, scope=legacy_scope):
+                    raise IdempotencyKeyConflictError(
+                        "Legacy key requires reconciliation"
+                    )
             return None
 
         payload_hash = self._hash_payload(payload)

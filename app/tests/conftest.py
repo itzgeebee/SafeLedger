@@ -1,14 +1,17 @@
 import os
 from typing import AsyncGenerator
+from uuid import uuid4
 
 import pytest
+from alembic.config import Config
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy import create_engine, text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from alembic import command
 from app.config import get_settings
-from app.db.db import create_db_engine, get_db
+from app.db.db import get_db
 from app.main import create_app
-from app.models import Base
 
 # Load settings
 settings = get_settings()
@@ -33,17 +36,31 @@ if not TEST_DATABASE_URL:
 @pytest.fixture(scope="session")
 async def db_engine():
     """Session-scoped database engine."""
-    engine = create_db_engine(TEST_DATABASE_URL)
-
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-
-    yield engine
-
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.drop_all)
-
-    await engine.dispose()
+    if not TEST_DATABASE_URL.startswith("postgresql+asyncpg://"):
+        raise RuntimeError(
+            "The posting suite requires a disposable PostgreSQL database"
+        )
+    schema = "test_" + uuid4().hex
+    sync_engine = create_engine(
+        TEST_DATABASE_URL.replace("postgresql+asyncpg", "postgresql+psycopg2"),
+        connect_args={"options": f"-csearch_path={schema}"},
+    )
+    engine = create_async_engine(
+        TEST_DATABASE_URL, connect_args={"server_settings": {"search_path": schema}}
+    )
+    with sync_engine.begin() as conn:
+        conn.execute(text(f"CREATE SCHEMA {schema}"))
+    try:
+        config = Config("alembic.ini")
+        config.attributes["engine"] = sync_engine
+        command.upgrade(config, "head")
+        command.check(config)
+        yield engine
+    finally:
+        await engine.dispose()
+        with sync_engine.begin() as conn:
+            conn.execute(text(f"DROP SCHEMA {schema} CASCADE"))
+        sync_engine.dispose()
 
 
 @pytest.fixture

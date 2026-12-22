@@ -4,11 +4,16 @@ from decimal import Decimal
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
-from app.domain.exceptions import DuplicateTransactionError, InvalidTransferError
+from app.domain.exceptions import (
+    DuplicateTransactionError,
+    InvalidTransferError,
+    UnauthorizedActionError,
+)
 from app.domain.ledger import Ledger
 from app.infrastructure.repositories.accounts_repo import AccountsRepository
 from app.infrastructure.repositories.idempotency_repo import IdempotencyRepository
 from app.infrastructure.repositories.ledger_repo import LedgerRepository
+from app.middleware.auth import CurrentUser
 from app.observability import record_metric
 from app.schemas.transfer import Transfer, TransferRequest, TransferResponse
 from app.services.balance_service import BalanceService
@@ -16,9 +21,8 @@ from app.services.idempotency_service import IdempotencyService
 
 
 class TransferService:
-    IDEMPOTENCY_SCOPE = "transfer"
-
-    def __init__(self, session: AsyncSession):
+    def __init__(self, session: AsyncSession, *, actor: CurrentUser):
+        self.actor = actor
         self.session = session
 
         self.accounts_repo = AccountsRepository(session)
@@ -35,7 +39,10 @@ class TransferService:
         idempotency_key: str,
         is_external: bool = False,
     ) -> TransferResponse:
-
+        if not self.actor.has_scope("transfers:write"):
+            raise UnauthorizedActionError("Transfer scope required")
+        operation = "external" if is_external else "transfer"
+        scope = f"{operation}:{self.actor.user_id}"
         payload_dict = payload.model_dump()
 
         # -----------------------------
@@ -76,7 +83,7 @@ class TransferService:
             # Re-check idempotency inside transaction for stronger safety
             existing = await self.idempotency_service.check_or_fail(
                 key=idempotency_key,
-                scope=self.IDEMPOTENCY_SCOPE,
+                scope=scope,
                 payload=payload_dict,
             )
 
@@ -118,6 +125,15 @@ class TransferService:
             destination = locked.get(destination_id) if destination_id else None
             fee_account = locked.get(fee_account_id) if fee_account_id else None
 
+            if not self.actor.has_scope("admin"):
+                if (
+                    source.account_type != "USER"
+                    or source.owner_id != self.actor.user_id
+                ):
+                    raise UnauthorizedActionError("Source account access denied")
+                if not is_external and destination.account_type != "USER":
+                    raise UnauthorizedActionError("Infrastructure destination denied")
+
             # Balance check (reads are isolated by the FOR UPDATE lock)
             await self.balance_service.ensure_sufficient_funds(
                 account_id=source.id,
@@ -130,7 +146,7 @@ class TransferService:
 
             reservation = await self.idempotency_service.record(
                 key=idempotency_key,
-                scope=self.IDEMPOTENCY_SCOPE,
+                scope=scope,
                 payload=payload_dict,
                 response_body=None,
             )
@@ -160,7 +176,12 @@ class TransferService:
             )
 
             # Persist ledger entries (still within same transaction)
-            await self.ledger_repo.persist_transaction(ledger_tx)
+            await self.ledger_repo.persist_transaction(
+                ledger_tx,
+                actor_id=self.actor.user_id,
+                operation=operation,
+                reference=payload.reference,
+            )
 
             # Build response (still inside transaction so we can save it atomically)
             response = TransferResponse(
@@ -177,7 +198,7 @@ class TransferService:
             # Update idempotency record with final response body before commit
             await self.idempotency_service.record(
                 key=idempotency_key,
-                scope=self.IDEMPOTENCY_SCOPE,
+                scope=scope,
                 payload=payload_dict,
                 response_body=response.model_dump_json(),
             )

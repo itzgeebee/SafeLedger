@@ -4,21 +4,25 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.entry_type import EntryType
-from app.domain.exceptions import DuplicateTransactionError, InvalidReversalError
+from app.domain.exceptions import (
+    DuplicateTransactionError,
+    InvalidReversalError,
+    UnauthorizedActionError,
+)
 from app.domain.ledger import Ledger
 from app.infrastructure.repositories.accounts_repo import AccountsRepository
 from app.infrastructure.repositories.idempotency_repo import IdempotencyRepository
 from app.infrastructure.repositories.ledger_query_repo import LedgerQueryRepository
 from app.infrastructure.repositories.ledger_repo import LedgerRepository
+from app.middleware.auth import CurrentUser
 from app.schemas.transfer import TransferResponse
 from app.services.balance_service import BalanceService
 from app.services.idempotency_service import IdempotencyService
 
 
 class ReversalService:
-    IDEMPOTENCY_SCOPE = "reversal"
-
-    def __init__(self, session: AsyncSession):
+    def __init__(self, session: AsyncSession, *, actor: CurrentUser):
+        self.actor = actor
         self.session = session
 
         self.accounts_repo = AccountsRepository(session)
@@ -34,6 +38,9 @@ class ReversalService:
         original_transaction_id: UUID,
         idempotency_key: str,
     ) -> TransferResponse:
+        if not self.actor.has_scope("transfers:reverse"):
+            raise UnauthorizedActionError("Reversal scope required")
+        scope = f"reversal:{self.actor.user_id}"
         payload = {"original_transaction_id": str(original_transaction_id)}
 
         # -----------------------------
@@ -49,7 +56,7 @@ class ReversalService:
             # Check idempotency inside transaction for safety
             existing = await self.idempotency_service.check_or_fail(
                 key=idempotency_key,
-                scope=self.IDEMPOTENCY_SCOPE,
+                scope=scope,
                 payload=payload,
             )
 
@@ -82,6 +89,19 @@ class ReversalService:
                 account_ids
             )
 
+            # A concurrent reversal may have committed while we waited.
+            if await self.idempotency_repo.get_existing(
+                key=f"reversal:{original_transaction_id}", scope="reversal_check"
+            ):
+                replay = await self.idempotency_service.check_or_fail(
+                    key=idempotency_key,
+                    scope=scope,
+                    payload=payload,
+                )
+                if replay and replay.response_body:
+                    return TransferResponse.model_validate_json(replay.response_body)
+                raise InvalidReversalError("Transaction has already been reversed")
+
             # Validate that the account being debited has sufficient funds
             for entry in reversal_tx.entries:
                 if entry.entry_type == EntryType.DEBIT:
@@ -96,7 +116,7 @@ class ReversalService:
             # Reserve idempotency key before persisting
             reservation = await self.idempotency_service.record(
                 key=idempotency_key,
-                scope=self.IDEMPOTENCY_SCOPE,
+                scope=scope,
                 payload=payload,
                 response_body=None,
             )
@@ -110,7 +130,12 @@ class ReversalService:
                 )
 
             # Persist reversal ledger entries
-            await self.ledger_repo.persist_transaction(reversal_tx)
+            await self.ledger_repo.persist_transaction(
+                reversal_tx,
+                actor_id=self.actor.user_id,
+                operation="reversal",
+                reversal_of=original_transaction_id,
+            )
 
             # Build response
             source_account_id = next(
@@ -159,7 +184,7 @@ class ReversalService:
             # Update idempotency record with final response
             await self.idempotency_service.record(
                 key=idempotency_key,
-                scope=self.IDEMPOTENCY_SCOPE,
+                scope=scope,
                 payload=payload,
                 response_body=response.model_dump_json(),
             )

@@ -15,6 +15,8 @@ class LedgerAccount:
     is_active: bool
     account_type: AccountType = AccountType.USER
 
+    owner_id: str | None = None
+
     def ensure_active(self) -> None:
         if not self.is_active:
             raise AccountInactiveError(f"Account {self.id} is inactive")
