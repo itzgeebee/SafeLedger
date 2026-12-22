@@ -137,6 +137,7 @@ class AuditService:
         self,
         *,
         transaction_id: str,
+        replayed: bool = False,
         source_account_id: str,
         destination_account_id: str,
         amount: str,
@@ -147,7 +148,7 @@ class AuditService:
     ) -> AuditLog:
         """Convenience method for logging transfers."""
         return await self.log(
-            action="TRANSFER",
+            action="TRANSFER_REPLAY" if replayed else "TRANSFER",
             resource_type="TRANSACTION",
             resource_id=transaction_id,
             actor_id=actor_id,
@@ -166,6 +167,7 @@ class AuditService:
         self,
         *,
         reversal_transaction_id: str,
+        replayed: bool = False,
         original_transaction_id: str,
         actor_id: str | None = None,
         ip_address: str | None = None,
@@ -173,7 +175,7 @@ class AuditService:
     ) -> AuditLog:
         """Convenience method for logging reversals."""
         return await self.log(
-            action="REVERSAL",
+            action="REVERSAL_REPLAY" if replayed else "REVERSAL",
             resource_type="TRANSACTION",
             resource_id=reversal_transaction_id,
             actor_id=actor_id,

@@ -105,7 +105,16 @@ class Client:
         return result
 
     async def _payment(
-        self, path, source, destination, amount, currency, key, reference, fee=None
+        self,
+        path,
+        source,
+        destination,
+        amount,
+        currency,
+        key,
+        reference,
+        fee=None,
+        expires_at=None,
     ):
         if not key or not key.strip():
             raise ValueError("An idempotency key is required")
@@ -116,12 +125,14 @@ class Client:
             "currency": currency,
             "reference": reference,
         }
+        if expires_at is not None:
+            body["expires_at"] = expires_at
         if fee is not None:
             body["fee_amount"] = _money(fee)
         result = await self._request(
             "POST", path, headers={"Idempotency-Key": key}, json=body
         )
-        for field in ("amount", "fee_amount"):
+        for field in ("amount", "fee_amount", "captured_amount", "remaining_amount"):
             if field in result:
                 result[field] = Decimal(result[field])
         return result
@@ -150,23 +161,48 @@ class Client:
         *,
         key: str,
         reference: str | None = None,
+        expires_at: str | None = None,
     ) -> dict:
         return await self._payment(
-            "holds", source, destination, amount, currency, key, reference
+            "holds",
+            source,
+            destination,
+            amount,
+            currency,
+            key,
+            reference,
+            expires_at=expires_at,
         )
 
-    async def _hold(self, hold_id, action=""):
+    async def _hold(self, hold_id, action="", **options):
         result = await self._request(
-            "POST" if action else "GET", f"holds/{UUID(str(hold_id))}{action}"
+            "POST" if action else "GET",
+            f"holds/{UUID(str(hold_id))}{action}",
+            **options,
         )
-        result["amount"] = Decimal(result["amount"])
+        for field in ("amount", "captured_amount", "remaining_amount"):
+            if field in result:
+                result[field] = Decimal(result[field])
         return result
 
     async def hold(self, hold_id: UUID | str) -> dict:
         return await self._hold(hold_id)
 
-    async def capture(self, hold_id: UUID | str) -> dict:
-        return await self._hold(hold_id, "/capture")
+    async def capture(
+        self,
+        hold_id: UUID | str,
+        *,
+        amount: Decimal | str | None = None,
+        key: str | None = None,
+    ) -> dict:
+        if amount is not None and (not key or not key.strip()):
+            raise ValueError("Amount-based capture requires an idempotency key")
+        return await self._hold(
+            hold_id,
+            "/capture",
+            headers={"Idempotency-Key": key} if key else {},
+            json={"amount": _money(amount)} if amount is not None else None,
+        )
 
     async def release(self, hold_id: UUID | str) -> dict:
         return await self._hold(hold_id, "/release")

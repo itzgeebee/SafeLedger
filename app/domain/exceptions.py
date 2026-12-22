@@ -45,6 +45,10 @@ class CurrencyMismatchError(SafeLedgerError):
     message = "Account currency mismatch"
 
 
+class BalanceDriftError(SafeLedgerError):
+    message = "Balance discrepancy. Reconciliation required."
+
+
 class InsufficientFundsError(SafeLedgerError):
     code = "INSUFFICIENT_FUNDS"
     message = "Insufficient funds"

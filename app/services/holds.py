@@ -1,7 +1,7 @@
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
@@ -17,7 +17,8 @@ from app.infrastructure.repositories.accounts_repo import AccountsRepository
 from app.infrastructure.repositories.ledger_repo import LedgerRepository
 from app.middleware.auth import CurrentUser
 from app.models import Hold
-from app.schemas.hold import HoldRequest, HoldResponse
+from app.models.payments import HoldCapture
+from app.schemas.hold import CaptureRequest, HoldRequest, HoldResponse
 from app.services.balance_service import BalanceService
 
 
@@ -60,7 +61,7 @@ class HoldService:
         if existing:
             if any(getattr(existing, k) != v for k, v in terms.model_dump().items()):
                 raise IdempotencyKeyConflictError()
-            return HoldResponse.model_validate(existing)
+            return await self.describe(existing)
         if (
             terms.source_account_id == terms.destination_account_id
             or terms.amount > get_settings().MAX_TRANSACTION_AMOUNT
@@ -70,6 +71,8 @@ class HoldService:
         await self.balances.ensure_sufficient_funds(
             source.id, terms.currency, terms.amount
         )
+        if await self._expired(terms):
+            raise InvalidTransferError("Expiry must be in the future")
         hold = Hold(owner_id=owner, request_key=key, **terms.model_dump())
         self.session.add(hold)
         await self.session.flush()
@@ -84,24 +87,62 @@ class HoldService:
             raise TransactionNotFoundError("Hold not found")
         return hold
 
-    async def finish(self, hold_id: UUID, *, capture: bool) -> HoldResponse:
+    async def _expired(self, hold):
+        return (
+            hold.expires_at is not None
+            and hold.expires_at
+            <= await self.session.scalar(select(func.clock_timestamp()))
+        )
+
+    async def describe(self, hold):
+        result = HoldResponse.model_validate(hold)
+        if result.status == "reserved" and await self._expired(hold):
+            result.status = "expired"
+        return result
+
+    async def finish(
+        self,
+        hold_id: UUID,
+        *,
+        capture: bool,
+        request: CaptureRequest | None = None,
+        key: str | None = None,
+    ) -> HoldResponse:
         self.require_write()
         hold = await self.get(hold_id, lock=True)
+        requested = request.amount if request else None
+        if request and (not capture or not key or not key.strip()):
+            raise InvalidTransferError(
+                "Amount-based capture requires an idempotency key"
+            )
+        # Serialize both replay lookup and posting on the hold, even on terminal retries.
+        if capture and key:
+            saved = await self.session.get(HoldCapture, (hold.id, key))
+            if saved:
+                if saved.requested != requested:
+                    raise IdempotencyKeyConflictError()
+                return HoldResponse.model_validate(saved.response)
         target = "captured" if capture else "released"
-        if hold.status == target:
+        if hold.status == target and not request:
             return HoldResponse.model_validate(hold)
         if hold.status != "reserved":
             raise IdempotencyKeyConflictError("Hold has already been finalized")
         if capture:
             source, destination = await self._accounts(hold)
+            remaining = hold.amount - hold.captured_amount
+            amount = requested if request else remaining
+            if amount > remaining:
+                raise InvalidTransferError("Capture exceeds remaining reservation")
             await self.balances.ensure_sufficient_funds(
-                source.id, hold.currency, hold.amount, exclude_hold=hold.id
+                source.id, hold.currency, remaining, exclude_hold=hold.id
             )
+            if await self._expired(hold):
+                raise IdempotencyKeyConflictError("Hold expired")
             posting = Ledger.transfer(
                 source=source,
                 destination=destination,
                 fee_account=None,
-                amount=hold.amount,
+                amount=amount,
                 fee_amount=Decimal(0),
                 currency=hold.currency,
             )
@@ -112,9 +153,27 @@ class HoldService:
                 reference=hold.reference,
             )
             hold.transaction_id = posting.transaction_id
+            hold.captured_amount += amount
+            if amount == remaining:
+                hold.status = "captured"
         else:
-            # Releasing must also work for a deactivated wallet.
             await self.accounts.get_accounts_for_update([hold.source_account_id])
-        hold.status = target
+            if await self._expired(hold):
+                raise IdempotencyKeyConflictError("Hold expired")
+            hold.status = "released"
         await self.session.flush()
-        return HoldResponse.model_validate(hold)
+        result = HoldResponse.model_validate(hold)
+        if capture and key:
+            self.session.add(
+                HoldCapture(
+                    hold_id=hold.id,
+                    request_key=key,
+                    requested=requested,
+                    transaction_id=hold.transaction_id,
+                    response=result.model_dump(
+                        mode="json", exclude={"remaining_amount"}
+                    ),
+                )
+            )
+            await self.session.flush()
+        return result

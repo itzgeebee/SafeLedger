@@ -38,6 +38,19 @@ class ReversalService:
         original_transaction_id: UUID,
         idempotency_key: str,
     ) -> TransferResponse:
+        response, _ = await self.execute_with_outcome(
+            original_transaction_id=original_transaction_id,
+            idempotency_key=idempotency_key,
+        )
+        return response
+
+    async def execute_with_outcome(
+        self,
+        *,
+        original_transaction_id: UUID,
+        idempotency_key: str,
+    ) -> tuple[TransferResponse, bool]:
+        """Return the result and whether it was replayed, for audit attribution."""
         if not self.actor.has_scope("transfers:reverse"):
             raise UnauthorizedActionError("Reversal scope required")
         scope = f"reversal:{self.actor.user_id}"
@@ -61,7 +74,9 @@ class ReversalService:
             )
 
             if existing and existing.response_body:
-                return TransferResponse.model_validate_json(existing.response_body)
+                return TransferResponse.model_validate_json(
+                    existing.response_body
+                ), True
 
             # Fetch original transaction
             original_tx = await self.query_repo.get_transaction(original_transaction_id)
@@ -99,7 +114,9 @@ class ReversalService:
                     payload=payload,
                 )
                 if replay and replay.response_body:
-                    return TransferResponse.model_validate_json(replay.response_body)
+                    return TransferResponse.model_validate_json(
+                        replay.response_body
+                    ), True
                 raise InvalidReversalError("Transaction has already been reversed")
 
             # Validate that the account being debited has sufficient funds
@@ -124,10 +141,32 @@ class ReversalService:
             record, created = reservation
             if not created:
                 if record.response_body:
-                    return TransferResponse.model_validate_json(record.response_body)
+                    return TransferResponse.model_validate_json(
+                        record.response_body
+                    ), True
                 raise DuplicateTransactionError(
                     "Idempotency key already reserved by another in-flight transaction"
                 )
+
+            # A fee refunds from the system account. Query order is undefined.
+            debits = [
+                leg for leg in reversal_tx.entries if leg.entry_type == EntryType.DEBIT
+            ]
+            credits = [
+                leg for leg in reversal_tx.entries if leg.entry_type == EntryType.CREDIT
+            ]
+            principal = [
+                leg
+                for leg in debits
+                if len(debits) == 1
+                or locked_accounts[leg.account_id].account_type != "SYSTEM"
+            ]
+            if len(credits) != 1 or len(principal) != 1:
+                raise InvalidReversalError("Ambiguous principal or fee legs")
+            source_account_id = principal[0].account_id
+            destination_account_id = credits[0].account_id
+            amount = principal[0].amount
+            fee_amount = credits[0].amount - amount
 
             # Persist reversal ledger entries
             await self.ledger_repo.persist_transaction(
@@ -135,31 +174,6 @@ class ReversalService:
                 actor_id=self.actor.user_id,
                 operation="reversal",
                 reversal_of=original_transaction_id,
-            )
-
-            # Build response
-            source_account_id = next(
-                entry.account_id
-                for entry in reversal_tx.entries
-                if entry.entry_type == EntryType.DEBIT
-            )
-            destination_account_id = next(
-                entry.account_id
-                for entry in reversal_tx.entries
-                if entry.entry_type == EntryType.CREDIT
-            )
-            amount = next(
-                entry.amount
-                for entry in reversal_tx.entries
-                if entry.entry_type == EntryType.CREDIT
-            )
-            fee_amount = (
-                sum(
-                    entry.amount
-                    for entry in reversal_tx.entries
-                    if entry.entry_type == EntryType.DEBIT
-                )
-                - amount
             )
 
             response = TransferResponse(
@@ -189,4 +203,4 @@ class ReversalService:
                 response_body=response.model_dump_json(),
             )
 
-        return response
+        return response, False

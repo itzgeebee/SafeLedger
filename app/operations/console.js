@@ -3,7 +3,7 @@ const byId = id => document.getElementById(id);
 const login = byId("login"), search = byId("search"), detail = byId("detail");
 const views = {
   postings: ["Transaction", "Operation", "Reference", "Debit", "Posted"],
-  holds: ["Hold", "Status", "Reference", "Amount", "Reserved"],
+  holds: ["Hold", "Status", "Reference", "Remaining", "Reserved"],
   failures: ["Event", "Type", "Last error", "Attempts", "Failed"]
 };
 let tenant, token, snapshot, view = "postings", query = "", sequence = 0;
@@ -32,6 +32,11 @@ function showDetails(row) {
 }
 function render() {
   const {counts, held} = snapshot;
+  const drift = byId("drift");
+  drift.hidden = !counts.drift;
+  drift.replaceChildren(node("strong", counts.drift + " balance discrepancies · oldest 25 shown"),
+    ...snapshot.alerts.map(a => node("p", a.account_id + " · " + a.currency +
+      " · ledger " + a.ledger_balance + " · cached " + (a.cached_balance ?? "missing"))));
   const reserved = Object.entries(held).map(([c,n]) => c + " " + n).join(" · ");
   const cards = [["Journal postings", counts.posted, "All time"],
     ["Open holds", counts.reserved, reserved || "No funds held"],
@@ -56,7 +61,7 @@ function render() {
     button.onclick = () => showDetails(row);
     td.append(button);
     const money = row.entries ? row.entries.filter(e => e.side === "DEBIT").map(e => e.currency + " " + e.amount).join(" + ")
-      : row.currency ? row.currency + " " + row.amount : row.attempts;
+      : row.currency ? row.currency + " " + row.remaining_amount : row.attempts;
     tr.append(td, node("td", row.operation || row.status || row.kind), node("td", row.reference || row.error || "—"),
       node("td", money), node("td", new Date(row.time).toLocaleString()));
     byId("rows").append(tr);
@@ -73,7 +78,7 @@ function reset() {
   if (detail.open) detail.close();
   byId("dashboard").hidden = byId("identity").hidden = true;
   login.hidden = false;
-  for (const id of ["fields","metrics","rows","summary","tenant"]) byId(id).replaceChildren();
+  for (const id of ["fields","metrics","drift","rows","summary","tenant"]) byId(id).replaceChildren();
   search.reset();
   query = "";
   view = "postings";

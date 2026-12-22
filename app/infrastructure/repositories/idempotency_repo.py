@@ -1,4 +1,5 @@
 import json
+from decimal import Decimal, InvalidOperation
 from hashlib import sha256
 
 from sqlalchemy import insert, select, update
@@ -127,6 +128,24 @@ class IdempotencyRepository:
 
         payload_hash = self._hash_payload(payload)
 
+        if (
+            existing.request_hash != payload_hash
+            and existing.response_body
+            and scope.partition(":")[0] in {"transfer", "external"}
+        ):
+            # Pre-P3 keys hashed Decimal strings as submitted. Restore only the
+            # original spelling from the saved response, then verify the full
+            # request hash including ownership, destination and reference.
+            try:
+                saved = json.loads(existing.response_body)
+                legacy = dict(payload)
+                for field in ("amount", "fee_amount"):
+                    if Decimal(saved[field]) != Decimal(payload[field]):
+                        raise IdempotencyKeyConflictError()
+                    legacy[field] = saved[field]
+                payload_hash = self._hash_payload(legacy)
+            except (ValueError, KeyError, TypeError, InvalidOperation):
+                raise IdempotencyKeyConflictError() from None
         if existing.request_hash != payload_hash:
             raise IdempotencyKeyConflictError(
                 "Idempotency key reused with different payload"

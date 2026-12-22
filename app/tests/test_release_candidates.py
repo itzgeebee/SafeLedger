@@ -1,9 +1,4 @@
-"""Proposed behavior for SafeLedger 86143ae, outside the existing 235 tests.
-
-Place in app/tests and run pytest app/tests/test_release_candidates.py against
-a disposable PostgreSQL database using the project's migrated test fixtures.
-The tests are expected to fail until the proposed contracts are implemented.
-"""
+"""Regression contracts for transfer, replay and reversal behavior."""
 
 import asyncio
 from decimal import Decimal
@@ -21,7 +16,7 @@ from app.services.balance_service import BalanceService
 from app.tests.test_posting_integrity import funded_accounts
 
 
-@pytest.fixture
+@pytest.fixture(name="wallet")
 async def wallet(isolated_sessions):
     app = create_app()
     app.state.tenants = {"default": isolated_sessions}
@@ -29,7 +24,7 @@ async def wallet(isolated_sessions):
         source, dest = await funded_accounts(db)
     token = create_access_token(str(source), ["transfers:write"])
     async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app),
+        transport=httpx.ASGITransport(app=app, client=(str(source), 443)),
         base_url="https://test",
         headers={"Authorization": "Bearer " + token, "Idempotency-Key": "same"},
     ) as client:

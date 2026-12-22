@@ -51,3 +51,15 @@ The SDK never retries automatically. Persist your original idempotency key and
 request terms before sending. After a timeout, reconcile the result or repeat
 the identical request with the same key. For capture and release, look up the
 hold first and retry only the original action by ID.
+
+Supply a future timezone-aware ISO timestamp as `expires_at` to bound a
+reservation. Omit it for a hold without a deadline. Each installment needs a
+distinct key. Reuse the same key and amount after a timeout.
+
+```python
+order = await api.reserve(source, destination, "60.00", "NGN", key="order-44",
+                          expires_at="2030-01-01T12:00:00Z")
+receipt = await api.capture(order["id"], amount="20.00", key="order-44-item-1")
+assert receipt["remaining_amount"] == Decimal("40.00")
+await api.release(order["id"])  # Free only the unspent 40.00
+```

@@ -4,7 +4,7 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.domain.exceptions import InsufficientFundsError
+from app.domain.exceptions import BalanceDriftError, InsufficientFundsError
 from app.infrastructure.repositories.balance_repo import BalanceRepository
 from app.models import Balance, Hold, LedgerEntry
 
@@ -71,17 +71,23 @@ class BalanceService:
             .filter_by(account_id=account_id, currency=currency)
             .scalar_subquery()
         )
-        book = func.coalesce(
-            cached, self._history(account_id, currency).scalar_subquery()
-        )
-        held = select(func.coalesce(func.sum(Hold.amount), 0)).filter_by(
-            source_account_id=account_id, currency=currency, status="reserved"
+        # Compare the projection and journal in a single snapshot. Debit callers
+        # already hold the account lock, including during capture and reversal.
+        book = self._history(account_id, currency).scalar_subquery()
+        held = select(
+            func.coalesce(func.sum(Hold.amount - Hold.captured_amount), 0)
+        ).where(
+            Hold.source_account_id == account_id,
+            Hold.currency == currency,
+            Hold.active(),
         )
         if exclude_hold is not None:
             held = held.where(Hold.id != exclude_hold)
-        posted, reserved = (
-            await self.session.execute(select(book, held.scalar_subquery()))
+        posted, projection, reserved = (
+            await self.session.execute(select(book, cached, held.scalar_subquery()))
         ).one()
+        if projection is not None and projection != posted:
+            raise BalanceDriftError()
         return posted, reserved
 
     async def ensure_sufficient_funds(

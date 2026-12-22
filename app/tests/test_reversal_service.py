@@ -93,6 +93,9 @@ class TestReversalServiceExecute:
             entry.account_id: MagicMock(id=entry.account_id, account_type="USER")
             for entry in mock_original_transaction.entries
         }
+        fee = mock_original_transaction.entries[2]
+        mock_accounts[fee.account_id].account_type = "SYSTEM"
+        mock_original_transaction.entries.reverse()
         service.accounts_repo.get_accounts_for_update.return_value = mock_accounts
         service.balance_service = AsyncMock()
         service.ledger_repo = AsyncMock()
@@ -103,9 +106,12 @@ class TestReversalServiceExecute:
         )
 
         assert response.status == "REVERSED"
-        # The service currently returns the total credited amount as 'amount'
-        assert response.amount == Decimal("110.00")
-        assert response.fee_amount == Decimal("0.00")
+        assert (
+            response.source_account_id
+            == mock_original_transaction.entries[1].account_id
+        )
+        assert response.amount == Decimal("100.00")
+        assert response.fee_amount == Decimal("10.00")
 
         service.ledger_repo.persist_transaction.assert_called_once()
         service.idempotency_repo.store_new.assert_called_once()  # For reversal_check

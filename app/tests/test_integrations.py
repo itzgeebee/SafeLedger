@@ -287,3 +287,32 @@ async def test_tenant_isolation(isolated_sessions):
                     assert (await correct.balance(src))["balance"] == (
                         90 if name == "west" else 80
                     )
+
+
+async def test_partial_sdk_and_operator_alerts(wallets, isolated_sessions):
+    from app.maintenance import reconcile
+
+    http, transport, src, dst = wallets
+    auth = signed(src)
+    key = await issue(http, auth)
+    assert await reconcile(isolated_sessions, "default") == 2
+    async with Client("https://test", key["secret"], transport=transport) as api:
+        hold = await api.reserve(
+            src, dst, "50", "NGN", key="new", expires_at="2099-01-01T00:00:00Z"
+        )
+        with pytest.raises(ValueError):
+            await api.capture(hold["id"], amount="2")
+        receipt = await api.capture(hold["id"], amount="2", key="first")
+        assert receipt["remaining_amount"] == 48 and receipt["captured_amount"] == 2
+        assert receipt == await api.capture(hold["id"], amount="2.00", key="first")
+        await api.capture(hold["id"], amount="3", key="second")
+    result = (
+        await http.get(OPS, headers=auth, params={"q": receipt["transaction_id"]})
+    ).json()
+    assert (
+        result["held"] == {"NGN": "45.00"}
+        and result["holds"][0]["remaining_amount"] == "45.00"
+    )
+    assert result["counts"]["drift"] == 2 and {
+        a["account_id"] for a in result["alerts"]
+    } >= {str(src)}

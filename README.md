@@ -176,7 +176,11 @@ Run `psql -v ON_ERROR_STOP=1 -f app/db/reconcile.sql` against the target databas
 before reopening writes and periodically thereafter. Review every returned row
 against the journal. The report never changes balances. A missing projection
 is initialized under the account lock on the next posting. A pre-existing
-incorrect projection requires separate reconciliation.
+incorrect projection requires separate reconciliation. Run the
+[tenant maintenance worker](docs/OPERATION.md#tenant-maintenance) for expiry
+events and drift alerts. Balance snapshots and user debit checks sum account
+history alongside the projection and active reservations. Mismatches return
+HTTP 409. Benchmark high-volume accounts before rollout.
 
 - Account services require the owner or an administrator. Supply the authenticated
   actor explicitly when constructing account, transfer and reversal services.
@@ -184,7 +188,10 @@ incorrect projection requires separate reconciliation.
   external route for settlement. Reversals require `transfers:reverse` or `admin`.
 - Reuse an idempotency key only for the same actor and operation. A legacy global
   key returns HTTP 409. Reconcile the original transaction before any retry.
-- Amounts and fees must fit two decimal places. Corrections use new journal
+- Amounts and fees must fit two decimal places. Equivalent decimal spellings
+  replay the same transaction. Direct self-transfers are rejected. Audit
+  actions distinguish TRANSFER_REPLAY and REVERSAL_REPLAY from originals.
+  Corrections use new journal
   entries. Direct updates, deletes and truncation of history are rejected.
 - Simulated deposits are disabled by default. For local testing only, set
   `ENABLE_SIMULATION=true` with `ENV=development` or `ENV=test`.

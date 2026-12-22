@@ -40,6 +40,8 @@ class Ledger:
         """
         settings = get_settings()
 
+        if source.id == destination.id:
+            raise InvalidTransferError("Source and destination must differ")
         if amount <= 0:
             raise InvalidTransferError("Transfer amount must be positive")
 
