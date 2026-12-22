@@ -1,218 +1,102 @@
 # SafeLedger
-A fintech backend system built with FastAPI (Python) that explores the hard parts of financial systems — correctness, consistency, and failure handling. Designed to reflect real-world fintech constraints rather than idealized CRUD applications.
 
-<!-- CI badges -->
-[![CI - Postgres tests](https://github.com/itzgeebee/SafeLedger/actions/workflows/postgres-tests.yml/badge.svg)](https://github.com/itzgeebee/SafeLedger/actions/workflows/postgres-tests.yml)
+[![PostgreSQL CI](https://github.com/itzgeebee/SafeLedger/actions/workflows/postgres-tests.yml/badge.svg)](https://github.com/itzgeebee/SafeLedger/actions/workflows/postgres-tests.yml)
 
-## Overview
+SafeLedger is a self-hosted double-entry wallet ledger built with FastAPI and
+PostgreSQL. Reserve funds, capture installments, post transfers with fees and
+reverse a posting without editing the original journal. Each tenant has its
+own database, credentials, event queue and reconciliation history.
 
-This project is a **production-oriented fintech backend** built with **FastAPI (Python)**. It demonstrates how to design and operate **money-moving systems safely**, with a strong focus on correctness, consistency, and failure handling.
+**[v0.2.0](CHANGELOG.md)** has been exercised in local staging with synthetic
+funds. Before live use, validate your recovery objectives, sustained workload,
+receiver integration, network controls and alert routing.
 
-Rather than optimizing for feature breadth, this system prioritizes the *hard parts* of financial software: **ledger design, idempotency, reversals, auditability, and operational safety**.
+## Try the staging stack
 
-This repository is intended as an educational and reference implementation of real-world fintech backend principles.
-
-## Core Design Principles
-
-*   **Correctness over cleverness** — boring, explicit logic is preferred.
-*   **Consistency over availability** for financial state.
-*   **Every operation is auditable**.
-*   **Failures are expected**, not exceptional.
-*   **Money is never stored as floats** (Uses `Decimal`).
-*   **Hermetic test isolation** for deterministic validation.
-
-## Key Features
-
--   **Double-Entry Ledger**: Immutable source of truth for all financial movements.
--   **Atomic Transfers**: Guaranteed all-or-nothing transactions using ACID properties.
--   **Idempotency Engine**: persistent reservation system to prevent duplicate side effects.
--   **Token Revocation**: full-featured logout mechanism using JWT blacklisting.
--   **Rate Limiting**: Integrated middleware for defense-in-depth protection.
--   **Audit Logging**: Detailed trail for all state-changing operations including actor IP and Request ID.
--   **Modular Monolith**: Clean separation of concerns (Routers, Services, Schemas, Repositories).
-
-## Architecture
-
-This system follows a clean architecture pattern, deliberately avoiding premature microservices while enforcing clear boundaries between concerns.
-
-```
-┌────────────────────┐
-│      Clients       │
-│  (Web / API / Jobs)│
-└─────────┬──────────┘
-          │
-          ▼
-┌────────────────────┐
-│    API Layer       │
-│  FastAPI Routes    │
-│  Validation        │
-│  Idempotency       │
-└─────────┬──────────┘
-          │
-          ▼
-┌────────────────────┐
-│   Service Layer    │
-│  Orchestration     │
-│  Transactions      │
-└─────────┬──────────┘
-          │
-          ▼
-┌────────────────────┐
-│   Domain Layer     │
-│  Ledger Logic      │
-│  Invariants        │
-└─────────┬──────────┘
-          │
-          ▼
-┌────────────────────┐
-│ Persistence Layer  │
-│  PostgreSQL        │
-│  Transactions      │
-│  Constraints       │
-└────────────────────┘
-```
-
-## Getting Started
-
-### Prerequisites
--   **Python 3.11+**
--   **PostgreSQL 15+**
--   **Docker** (optional, for local DB)
-
-### Installation
-
-1.  **Clone the repository**:
-    ```bash
-    git clone https://github.com/itzgeebee/safeLedger.git
-    cd safeLedger
-    ```
-
-2.  **Create and activate virtual environment**:
-    ```bash
-    python -m venv .venv
-    source .venv/bin/activate  # Mac/Linux
-    # .venv\Scripts\activate  # Windows
-    ```
-
-3.  **Install dependencies**:
-    ```bash
-    pip install -e ".[dev]"
-    ```
-
-4.  **Set up environment variables**:
-    ```bash
-    cp .env.example .env
-    # Update DATABASE_URL in .env if needed
-    ```
-
-5.  **Run migrations**:
-    ```bash
-    alembic upgrade head
-    alembic check
-    # Using psql configured for the same PostgreSQL database
-    psql -v ON_ERROR_STOP=1 -f app/db/seed_accounts.sql
-    ```
-
-### Running Locally
+With Git, Docker Compose v2, Bash, OpenSSL and curl installed, run a disposable
+smoke test from the repository root.
 
 ```bash
-uvicorn app.main:app --reload
+git clone --branch v0.2.0 https://github.com/itzgeebee/SafeLedger.git
+cd SafeLedger
+bash ci/stack.sh
 ```
-The swagger UI will be available at [http://localhost:8000/docs](http://localhost:8000/docs).
 
-## Quality & Verification
+This builds the runtime image, migrates an isolated PostgreSQL database,
+checks API readiness and worker heartbeats, then removes the test containers
+and volume. It uses port 51848 by default. For a persistent deployment, follow
+the [staging runbook](docs/STAGING.md) and configure a trusted HTTPS receiver.
+The single-tenant stack uses the default tenant. See [tenant provisioning](docs/INTEGRATIONS.md)
+before adding databases.
 
-### Automated Tests
-The suite uses a **Hermetic Isolation** pattern:
--   **Session Isolation**: Every test run uses a dedicated schema/database.
--   **Transaction Isolation**: Every individual test case is wrapped in a transaction that rolls back.
+## Develop locally
 
-Run tests with:
+Use Python 3.11 or newer, PostgreSQL 15 or 16 and a fresh development database.
+Set `DATABASE_URL` to its SQLAlchemy asyncpg URL and `SECRET_KEY` to a random
+secret. Use a separate disposable database for `TEST_DATABASE_URL`.
+
 ```bash
-pytest app/tests/
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -c requirements-runtime.txt -e '.[dev]'
+alembic upgrade head
+alembic check
+uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-### Pre-commit Hooks
-We maintain high standards for code quality and security. Hooks run automatically on every commit:
--   **Formatting**: `Black`
--   **Linting**: `Ruff`
--   **Security**: `Bandit` (Statical analysis for vulnerabilities)
+Open [API docs](http://127.0.0.1:8000/docs) or check
+[readiness](http://127.0.0.1:8000/health/ready). The [operator console](http://127.0.0.1:8000/ops)
+requires an active operator account. For an empty development database,
+`app/db/seed_accounts.sql` provisions NGN settlement and system accounts.
+Run it with psql against that database. It does not fund user wallets.
 
-Install hooks manually:
-```bash
-pre-commit install
+Run `python -m app.maintenance` and `python -m app.outbox` as separate processes
+per tenant. The delivery worker needs `OUTBOX_URL` and `OUTBOX_SECRET`.
+See [event delivery](docs/PAYMENTS.md#deliver-events) for receiver requirements.
+
+## Integrate a wallet
+
+Install the [Python SDK](sdk/python/README.md) with
+`python -m pip install ./sdk/python`. Issue an [API key](docs/INTEGRATIONS.md)
+with `accounts:read` for this example. Keep credentials outside source control.
+
+```python
+import asyncio
+import os
+from safeledger import Client
+
+async def main():
+    async with Client(os.environ["SAFELEDGER_ORIGIN"], os.environ["SAFELEDGER_KEY"],
+                      tenant=os.getenv("SAFELEDGER_TENANT", "default")) as api:
+        balance = await api.balance(os.environ["ACCOUNT_ID"])
+        print(balance["book_balance"], balance["held_balance"], balance["available_balance"])
+
+asyncio.run(main())
 ```
 
-### E2E Testing
-A comprehensive **Postman Collection** is provided at `safeledger_e2e_collection.json`. It includes:
--   Automated JWT extraction and request chaining.
--   Variables for easy testing of transfers, account creation, and health checks.
+Use decimal strings or Decimal values with up to two fractional digits.
+Save the request terms and idempotency key before sending a transfer.
+After a timeout, retry the same operation with the same terms and key.
+Changing the terms returns HTTP 409. A new key can post a second payment.
 
-## Technology Stack
+## Project guide
 
--   **Framework**: [FastAPI](https://fastapi.tiangolo.com/)
--   **ORM**: [SQLAlchemy 2.0](https://www.sqlalchemy.org/) (Async)
--   **Migrations**: [Alembic](https://alembic.sqlalchemy.org/)
--   **Validation**: [Pydantic v2](https://docs.pydantic.dev/)
--   **Database**: [PostgreSQL](https://www.postgresql.org/)
--   **Security**: `BCrypt` for hashing, `python-jose` for JWT tokens.
+| Task | Reference |
+| --- | --- |
+| Follow a posting from request to journal and webhook | [Architecture](docs/ARCHITECTURE.md) |
+| Manage reservations, releases, statements and events | [Payments](docs/PAYMENTS.md) |
+| Provision tenants, operators and scoped keys | [Integrations](docs/INTEGRATIONS.md) |
+| Investigate drift and stuck requests | [Operations](docs/OPERATION.md) |
+| Deploy, restore and redeliver failed events | [Staging](docs/STAGING.md) |
+| Build and verify the SDK | [Packaging](docs/PYTHON_RELEASE.md) |
+| Review upgrade requirements | [Changelog](CHANGELOG.md) |
 
-## License
-MIT License - See the [LICENSE](LICENSE) file for details.
+## Verification
 
-## Author
-Built and maintained by **Gideon Balogun** (itzgeebee).
+Run `pytest -q` against a disposable database with schema creation privileges.
+CI tests Python 3.11 with PostgreSQL 15 and Python 3.12 with PostgreSQL 16.
+The [restore drill](docs/STAGING.md#restore-and-performance-drills) additionally
+requires a local role with CREATEDB and matching PostgreSQL client utilities.
 
-### Journal upgrade and access policy
-
-Run migrations with writers stopped. The journal revision takes an exclusive lock
-on ledger entries. It checks historical totals by transaction and currency and
-requires one infrastructure account per type and currency at most. Resolve any
-discrepancies before retrying a failed upgrade. Existing entries receive a
-`legacy` header without inferred actor or reversal details. Downgrading discards
-journal metadata. Back up the database before upgrading.
-
-Run `psql -v ON_ERROR_STOP=1 -f app/db/reconcile.sql` against the target database
-before reopening writes and periodically thereafter. Review every returned row
-against the journal. The report never changes balances. A missing projection
-is initialized under the account lock on the next posting. A pre-existing
-incorrect projection requires separate reconciliation. Run the
-[tenant maintenance worker](docs/OPERATION.md#tenant-maintenance) for expiry
-events and drift alerts. Balance snapshots and user debit checks sum account
-history alongside the projection and active reservations. Mismatches return
-HTTP 409. Benchmark high-volume accounts before rollout.
-
-- Account services require the owner or an administrator. Supply the authenticated
-  actor explicitly when constructing account, transfer and reversal services.
-- Ordinary transfers require `transfers:write` and an owned user source. Use the
-  external route for settlement. Reversals require `transfers:reverse` or `admin`.
-- Reuse an idempotency key only for the same actor and operation. A legacy global
-  key returns HTTP 409. Reconcile the original transaction before any retry.
-- Amounts and fees must fit two decimal places. Equivalent decimal spellings
-  replay the same transaction. Direct self-transfers are rejected. Audit
-  actions distinguish TRANSFER_REPLAY and REVERSAL_REPLAY from originals.
-  Corrections use new journal
-  entries. Direct updates, deletes and truncation of history are rejected.
-- Simulated deposits are disabled by default. For local testing only, set
-  `ENABLE_SIMULATION=true` with `ENV=development` or `ENV=test`.
-
-Tests require a disposable PostgreSQL database with schema creation privileges.
-Set `TEST_DATABASE_URL` to a `postgresql+asyncpg://` URL. The suite applies
-Alembic migrations and checks for model drift in an isolated schema.
-
-### Reservations, statements and events
-
-See [Payments guide](docs/PAYMENTS.md) for the hold lifecycle, balance fields,
-statement pagination, signed event delivery and upgrade instructions.
-
-### Business integrations and operations
-
-SafeLedger supports an isolated PostgreSQL database per tenant. Existing
-installations use `default`. Apply the latest migrations before starting
-the API or worker. See [tenant and key setup](docs/INTEGRATIONS.md) for
-provisioning, operator access at `/ops` and rollout. Install the
-[async Python SDK](sdk/python/README.md) with `pip install ./sdk/python`.
-
-### Staging and recovery
-
-See the [0.2.0 staging runbook](docs/STAGING.md) for deployment, readiness, operator alerts, failed event redelivery and the restore drill.
+See [Contributing](CONTRIBUTING.md). SafeLedger is maintained by Gideon Balogun
+and distributed under the [MIT License](LICENSE).

@@ -1,7 +1,19 @@
 # SafeLedger Python client
 
-From the repository root, run `python -m pip install ./sdk/python` with
-Python 3.11 or newer. Configure a [scoped API key](../../docs/INTEGRATIONS.md).
+The asynchronous `safeledger-client` package connects to a SafeLedger server.
+It supports transfers, balances, statements, reservations and partial captures.
+Import it as `safeledger`. The server is distributed separately.
+
+## Install
+
+Download the client wheel from [GitHub Releases](https://github.com/itzgeebee/SafeLedger/releases/tag/v0.2.0)
+and run `python -m pip install ./safeledger_client-0.2.0-py3-none-any.whl`.
+Alternatively, from the repository root, run `python -m pip install ./sdk/python` with
+Python 3.11 or newer. Configure a [scoped API key](https://github.com/itzgeebee/SafeLedger/blob/v0.2.0/docs/INTEGRATIONS.md).
+Grant `accounts:read` and `transfers:read`.
+
+## Read a wallet
+
 The example reads the available balance and first statement page.
 
 ```python
@@ -33,7 +45,10 @@ or Decimal objects with up to two decimal places. The HTTP timeout defaults
 to 15 seconds. HTTP errors expose `status`, `detail` and `request_id`.
 Network failures propagate as HTTPX exceptions.
 
-For a real payment, choose one of these patterns inside the client context:
+## Post a payment
+
+Use `transfers:write` and replace `source` and `destination` with account UUIDs.
+Run these examples inside the client context.
 
 ```python
 # Direct posting
@@ -57,6 +72,8 @@ reservation. Omit it for a hold without a deadline. Each installment needs a
 distinct key. Reuse the same key and amount after a timeout.
 
 ```python
+from decimal import Decimal
+
 order = await api.reserve(source, destination, "60.00", "NGN", key="order-44",
                           expires_at="2030-01-01T12:00:00Z")
 receipt = await api.capture(order["id"], amount="20.00", key="order-44-item-1")
