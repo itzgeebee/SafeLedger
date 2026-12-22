@@ -32,7 +32,8 @@ Provision managed durable storage, a secret manager and failover before live use
 Stop all writers and workers before upgrading. Snapshot each database. Run
 `alembic upgrade head` and `alembic check` against each one. Keep
 `app.runtime.REVISION` synchronized with the migration head. Readiness checks
-the selected binding, schema revision and required columns. Production and
+the selected binding, exactly one matching migration head and required columns,
+including the fields used for event leases, hold expiry and request cleanup. Production and
 staging also check all configured pools at startup. Liveness is independent.
 Check each tenant's readiness before routing traffic. Stop workers before
 rolling back. Downgrading the runtime revision discards request windows,
@@ -44,7 +45,8 @@ Poll the authenticated operator endpoint `GET /api/v1/operations` and surface
 these initial thresholds in your monitoring system. The console shows the
 same signals. Run a separate liveness monitor for each process. Heartbeats
 are shared by worker kind within a database and cannot identify a failed
-replica. Compose restarts exited processes. It does not restart a running
+replica. Missing or future heartbeats are unhealthy. Check the database clock
+and restore timeline if the reported age is negative. Compose restarts exited processes. It does not restart a running
 process solely because its health check fails.
 
 | Signal | Initial action |
@@ -65,7 +67,8 @@ deduplicate by event ID. Never repeat a payment to redeliver a notification.
 
 Retention is off by default. After archiving receipts and reviewing tenant
 retention obligations, set `DELIVERED_RETENTION_DAYS` to a positive integer on
-the maintenance worker. Each pass removes up to 1,000 delivered events older
+the maintenance worker. It validates this setting at startup before cleanup
+or reconciliation. Restart the worker to pick up changes. Each pass removes up to 1,000 delivered events older
 than that interval. Pending and failed events remain. Deletion is irreversible.
 
 ## Restore and performance drills

@@ -1,6 +1,7 @@
 """Runtime checks and tenant-local worker telemetry."""
 
 import asyncio
+import math
 import os
 import sys
 
@@ -16,11 +17,16 @@ LIMITS = {"outbox": 60, "maintenance": 180}
 async def check_schema(db):
     try:
         async with asyncio.timeout(5):
-            rev = await db.scalar(text("SELECT version_num FROM alembic_version"))
+            # Return no revision for an empty or multi-head migration table.
+            rev = await db.scalar(
+                text("SELECT min(version_num) FROM alembic_version HAVING count(*) = 1")
+            )
             if rev != REVISION:
                 raise ValueError("Migration required")
             await db.execute(
-                text("""SELECT h.captured_amount,h.expires_at,o.generation,
+                text("""SELECT h.id,h.status,h.captured_amount,h.expires_at,
+            o.id,o.generation,o.attempts,o.next_attempt,o.delivered_at,o.failed_at,
+            o.last_error,o.kind,o.payload,o.created_at,w.name,r.client,r.window_start,
             b.balance,l.amount,w.seen_at,r.hits,a.detected_at,c.request_key
             FROM holds h,outbox_events o,balances b,ledger_entries l,worker_health w,
             request_windows r,balance_alerts a,hold_captures c WHERE false""")
@@ -42,13 +48,16 @@ async def health(db):
         (
             await db.execute(
                 text(
-                    "SELECT name,extract(epoch FROM clock_timestamp()-seen_at)::int FROM worker_health"
+                    "SELECT name,extract(epoch FROM statement_timestamp()-seen_at) FROM worker_health"
                 )
             )
         ).all()
     )
     return {
-        k: {"age_seconds": ages.get(k), "healthy": k in ages and ages[k] <= limit}
+        k: {
+            "age_seconds": math.floor(ages[k]) if k in ages else None,
+            "healthy": k in ages and 0 <= ages[k] <= limit,
+        }
         for k, limit in LIMITS.items()
     }
 

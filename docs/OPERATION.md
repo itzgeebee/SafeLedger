@@ -35,9 +35,15 @@ MAINTENANCE_TENANT=default python -m app.maintenance
 ```
 
 For an external scheduler, add `--once`. The worker verifies the database
-binding before every batch. It drains expired holds in batches of 250,
-skipping locked rows, runs the reconciliation query and waits 60 seconds
-between passes. A binding or database failure exits the process. Monitor
+binding before every batch. Each pass removes up to 1,000 request windows
+older than two minutes, then expires up to ten batches of 250 holds. Both
+operations skip locked rows. The worker reconciles balances, applies any
+configured retention and records a heartbeat even when expiry work remains.
+
+A full tenth batch shortens the delay before the next pass from 60 seconds
+to one second. With `--once`, a pass returns after this same bounded amount
+of work. Schedule another pass to process any remaining backlog.
+A binding or database failure exits the process. Monitor
 process failures, elapsed time, scan cost and delivery backlog. Run the
 [delivery worker](PAYMENTS.md#deliver-events) separately for each tenant.
 

@@ -104,6 +104,13 @@ HMAC-SHA256 using the UTF-8 secret over the ASCII `X-SafeLedger-Timestamp`
 (Unix seconds), a literal dot and the exact request bytes. Reject stale timestamps.
 Acknowledge with a 2xx response after durable processing. Redirects are disabled.
 
+The worker checks `OUTBOX_TENANT` against the database when leasing an
+event and again when recording the HTTP result. A mismatch stops the worker.
+If the receiver already processed the request, the lease can expire and the
+event can arrive again. Check the receiver receipt before intervening.
+A superseded response only produces a debug log. Warnings report failures
+recorded against the current attempt.
+
 A worker leases an event for 60 seconds and bounds each request to 15 seconds.
 Failed attempts retry after 5, 10, 20 and 40 seconds. After five attempts the
 event is marked failed. A crash can cause redelivery when the lease expires.

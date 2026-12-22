@@ -15,10 +15,12 @@ from app.models import Hold, OutboxEvent
 from app.models.payments import BalanceAlert
 from app.runtime import check_schema, heartbeat
 
+EXPIRY_BATCH_SIZE = 250
+MAX_EXPIRY_BATCHES = 10
 SCAN = text((Path(__file__).parent / "db/reconcile.sql").read_text())
 
 
-async def expire_batch(sessions, tenant, limit=250):
+async def expire_batch(sessions, tenant, limit=EXPIRY_BATCH_SIZE):
     async with sessions.begin() as db:
         await check_binding(db, tenant)
         holds = (
@@ -56,9 +58,11 @@ async def reconcile(sessions, tenant):
                         "account_id": str(alert.account_id),
                         "currency": alert.currency,
                         "ledger_balance": str(alert.ledger_balance),
-                        "cached_balance": str(alert.cached_balance)
-                        if alert.cached_balance is not None
-                        else None,
+                        "cached_balance": (
+                            str(alert.cached_balance)
+                            if alert.cached_balance is not None
+                            else None
+                        ),
                     },
                 )
             )
@@ -93,28 +97,40 @@ async def prune(db, days):
 
 
 async def run(sessions, tenant, once=False):
+    configured = os.getenv("DELIVERED_RETENTION_DAYS")
+    days = int(configured) if configured else None
+    if days is not None and days < 1:
+        raise ValueError("Retention must be positive")
     while True:
         async with sessions.begin() as db:
             await check_binding(db, tenant)
             await check_schema(db)
             await db.execute(
                 text(
-                    "DELETE FROM request_windows WHERE window_start < now()-interval '2 minutes'"
+                    """DELETE FROM request_windows WHERE client IN (
+                    SELECT client FROM request_windows
+                    WHERE window_start < now() - interval '2 minutes'
+                    ORDER BY window_start, client
+                    LIMIT 1000 FOR UPDATE SKIP LOCKED
+                )"""
                 )
             )
-        while await expire_batch(sessions, tenant) == 250:
-            pass
+        # Make time for reconciliation even when expiry work never runs out.
+        for _ in range(MAX_EXPIRY_BATCHES):
+            expired = await expire_batch(sessions, tenant)
+            if expired < EXPIRY_BATCH_SIZE:
+                break
         count = await reconcile(sessions, tenant)
         async with sessions.begin() as db:
             await check_binding(db, tenant)
-            if days := os.getenv("DELIVERED_RETENTION_DAYS"):
-                await prune(db, int(days))
+            if days is not None:
+                await prune(db, days)
             await heartbeat(db, "maintenance")
         if count:
             logging.warning("Tenant %s has %d balance discrepancies", tenant, count)
         if once:
             return
-        await asyncio.sleep(60)
+        await asyncio.sleep(1 if expired == EXPIRY_BATCH_SIZE else 60)
 
 
 if __name__ == "__main__":
