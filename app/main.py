@@ -6,6 +6,7 @@ from sqlalchemy import event
 from app.api.v1.accounts import router as accounts_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.health import router as health_router
+from app.api.v1.holds import router as holds_router
 from app.api.v1.transfers import router as transfers_router
 from app.api.v1.webhooks import router as webhooks_router
 from app.config import get_settings
@@ -48,6 +49,7 @@ def create_app() -> FastAPI:
     # Routers
     # --------------------
     app.include_router(health_router)
+    app.include_router(holds_router, prefix="/api/v1")
     app.include_router(auth_router, prefix="/api/v1")
     app.include_router(transfers_router, prefix="/api/v1")
     if settings.ENV in {"development", "test"} and settings.ENABLE_SIMULATION:

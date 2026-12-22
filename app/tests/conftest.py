@@ -1,4 +1,5 @@
 import os
+from contextlib import asynccontextmanager
 from typing import AsyncGenerator
 from uuid import uuid4
 
@@ -35,7 +36,19 @@ if not TEST_DATABASE_URL:
 
 @pytest.fixture(scope="session")
 async def db_engine():
-    """Session-scoped database engine."""
+    async with migrated_database() as engine:
+        yield engine
+
+
+@pytest.fixture
+async def isolated_sessions():
+    """Independent commits and worker leases need an isolated event queue."""
+    async with migrated_database() as engine:
+        yield async_sessionmaker(engine, expire_on_commit=False)
+
+
+@asynccontextmanager
+async def migrated_database():
     if not TEST_DATABASE_URL.startswith("postgresql+asyncpg://"):
         raise RuntimeError(
             "The posting suite requires a disposable PostgreSQL database"

@@ -10,7 +10,8 @@ Follows Separation of Concerns:
 import logging
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
+from pydantic import AwareDatetime
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.errors import map_account_exception
@@ -22,6 +23,7 @@ from app.schemas.account import (
     AccountResponse,
     BalanceResponse,
     CreateAccountRequest,
+    StatementPage,
     account_to_response,
 )
 from app.services.accounts_service import AccountsService
@@ -61,7 +63,7 @@ async def get_account(
 )
 async def get_account_balance(
     account_id: UUID,
-    currency: str = "NGN",
+    currency: str | None = None,
     current_user: CurrentUser = Depends(verify_jwt),
     db: AsyncSession = Depends(get_db),
 ):
@@ -69,11 +71,19 @@ async def get_account_balance(
     service = AccountsService(db, actor=current_user)
 
     try:
-        balance = await service.get_account_balance(account_id, currency)
+        account = await service.get_account(account_id)
+        if currency is None:
+            currency = account.currency
+        if account.currency != currency:
+            from app.domain.exceptions import CurrencyMismatchError
+
+            raise CurrencyMismatchError("Currency must match the account")
+        balance, held = await service.balance_service.snapshot(account_id, currency)
         return BalanceResponse(
             account_id=account_id,
             currency=currency,
             balance=balance,
+            held_balance=held,
         )
     except Exception as e:
         raise map_account_exception(e)
@@ -178,3 +188,22 @@ async def get_user_accounts(
         )
     except Exception as e:
         raise map_account_exception(e)
+
+
+@router.get("/accounts/{account_id}/statement", dependencies=[Depends(rate_limit)])
+async def statement(
+    account_id: UUID,
+    current_user: CurrentUser = Depends(verify_jwt),
+    db: AsyncSession = Depends(get_db),
+    start: AwareDatetime | None = None,
+    end: AwareDatetime | None = None,
+    cursor: UUID | None = None,
+    limit: int = Query(50, ge=1, le=100),
+) -> StatementPage:
+    """Newest first. Start inclusive, end exclusive. Cursor is the last returned entry ID."""
+    try:
+        return await AccountsService(db, actor=current_user).statement(
+            account_id, start=start, end=end, cursor=cursor, limit=limit
+        )
+    except Exception as exc:
+        raise map_account_exception(exc)

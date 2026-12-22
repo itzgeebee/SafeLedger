@@ -192,3 +192,8 @@ incorrect projection requires separate reconciliation.
 Tests require a disposable PostgreSQL database with schema creation privileges.
 Set `TEST_DATABASE_URL` to a `postgresql+asyncpg://` URL. The suite applies
 Alembic migrations and checks for model drift in an isolated schema.
+
+### Reservations, statements and events
+
+See [Payments guide](docs/PAYMENTS.md) for the hold lifecycle, balance fields,
+statement pagination, signed event delivery and upgrade instructions.
