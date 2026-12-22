@@ -13,6 +13,7 @@ from app.db.tenants import check_binding
 from app.infrastructure.advisory_lock import pg_advisory_lock
 from app.models import Hold, OutboxEvent
 from app.models.payments import BalanceAlert
+from app.runtime import check_schema, heartbeat
 
 SCAN = text((Path(__file__).parent / "db/reconcile.sql").read_text())
 
@@ -78,11 +79,37 @@ async def reconcile(sessions, tenant):
         return len(rows)
 
 
+async def prune(db, days):
+    """Opt-in delivered-only retention. Limit locks and work per pass."""
+    if days < 1:
+        raise ValueError("Retention must be positive")
+    return await db.execute(
+        text("""DELETE FROM outbox_events WHERE id IN (
+    SELECT id FROM outbox_events WHERE delivered_at IS NOT NULL AND failed_at IS NULL
+    AND delivered_at < now()-make_interval(days=>:days)
+    ORDER BY delivered_at LIMIT 1000 FOR UPDATE SKIP LOCKED)"""),
+        {"days": days},
+    )
+
+
 async def run(sessions, tenant, once=False):
     while True:
+        async with sessions.begin() as db:
+            await check_binding(db, tenant)
+            await check_schema(db)
+            await db.execute(
+                text(
+                    "DELETE FROM request_windows WHERE window_start < now()-interval '2 minutes'"
+                )
+            )
         while await expire_batch(sessions, tenant) == 250:
             pass
         count = await reconcile(sessions, tenant)
+        async with sessions.begin() as db:
+            await check_binding(db, tenant)
+            if days := os.getenv("DELIVERED_RETENTION_DAYS"):
+                await prune(db, int(days))
+            await heartbeat(db, "maintenance")
         if count:
             logging.warning("Tenant %s has %d balance discrepancies", tenant, count)
         if once:

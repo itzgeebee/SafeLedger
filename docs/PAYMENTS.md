@@ -118,4 +118,4 @@ ORDER BY created_at;
 
 Investigate failed deliveries against receiver receipts by event ID. Never
 repost the financial transaction to repair delivery. Monitor queue age and
-storage growth. There is no automatic deletion of delivery records.
+storage growth. Delivered-only retention is optional. See [staging operations](STAGING.md#operations).

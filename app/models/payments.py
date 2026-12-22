@@ -73,6 +73,7 @@ class OutboxEvent(Base):
     created_at = Column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+    generation = Column(Integer, nullable=False, server_default="0")
     attempts = Column(Integer, nullable=False, server_default="0")
     next_attempt = Column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
@@ -110,3 +111,16 @@ class BalanceAlert(Base):
     detected_at = Column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
+
+
+class WorkerHealth(Base):
+    __tablename__ = "worker_health"
+    name = Column(String, primary_key=True)
+    seen_at = Column(DateTime(timezone=True), nullable=False)
+
+
+class RequestWindow(Base):
+    __tablename__ = "request_windows"
+    client = Column(String, primary_key=True)
+    window_start = Column(DateTime(timezone=True), nullable=False)
+    hits = Column(Integer, nullable=False)

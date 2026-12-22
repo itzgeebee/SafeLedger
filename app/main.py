@@ -17,10 +17,11 @@ from app.api.v1.transfers import router as transfers_router
 from app.api.v1.webhooks import router as webhooks_router
 from app.config import get_settings
 from app.db.db import AsyncSessionLocal, create_db_engine, engine
-from app.db.tenants import DEFAULT, database_urls
+from app.db.tenants import DEFAULT, check_binding, database_urls
 from app.instrumentation import init_instrumentation, instrument_app_and_db
 from app.middleware.request_logging import RequestLoggingMiddleware
 from app.middleware.security_headers import SecurityHeadersMiddleware
+from app.runtime import check_schema
 
 settings = get_settings()
 
@@ -29,6 +30,11 @@ settings = get_settings()
 async def lifespan(app: FastAPI):
     await _startup_instrumentation(app)
     try:
+        if settings.ENV in {"production", "staging"}:
+            for name, pool in app.state.tenants.items():
+                async with pool() as db:
+                    await check_binding(db, name)
+                    await check_schema(db)
         yield
     finally:
         for pool in app.state.tenants.values():
@@ -40,7 +46,7 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
         title=settings.APP_NAME,
         debug=settings.DEBUG,
-        version="0.1.0",
+        version="0.2.0",
         description="A secure, double-entry ledger system for fintech applications.",
     )
 
@@ -56,10 +62,10 @@ def create_app() -> FastAPI:
         for name, url in urls.items()
     }
 
-    # CORS (tighten in production)
+    # Same-origin unless explicitly configured
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],  # replace with explicit domains in prod
+        allow_origins=settings.CORS_ORIGINS,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],

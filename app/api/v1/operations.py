@@ -1,11 +1,12 @@
-"""Read-only operator views. Authorization is rechecked on every data request."""
+"""Operator views and audited event recovery. Authorization is rechecked on every data request."""
 
 from pathlib import Path
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.responses import FileResponse
-from sqlalchemy import func, or_, select
+from pydantic import BaseModel, Field
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.db import get_db
@@ -14,6 +15,8 @@ from app.middleware.rate_limit import rate_limit
 from app.models import Hold, LedgerEntry, OutboxEvent, User
 from app.models.ledger_entry import Journal
 from app.models.payments import BalanceAlert, HoldCapture
+from app.runtime import health
+from app.services.audit_service import AuditService
 
 router = APIRouter(tags=["Operations"])
 STATIC = Path(__file__).resolve().parents[2] / "operations"
@@ -37,6 +40,58 @@ async def assets(asset: str):
     return FileResponse(STATIC / asset)
 
 
+async def require_operator(db, actor):
+    try:
+        operator = await db.get(User, UUID(actor.user_id))
+    except ValueError:
+        operator = None
+    if not operator or not operator.is_active or not operator.is_operator:
+        raise HTTPException(403, "Operator role required")
+
+
+class Redelivery(BaseModel):
+    reason: str = Field(min_length=4, max_length=256, pattern=r"\S")
+
+
+@router.post(
+    "/api/v1/operations/events/{event_id}/redeliver",
+    status_code=202,
+    dependencies=[Depends(rate_limit)],
+)
+async def redeliver(
+    event_id: UUID,
+    request: Redelivery,
+    actor: CurrentUser = Depends(verify_jwt),
+    db: AsyncSession = Depends(get_db),
+):
+    await require_operator(db, actor)
+    event = await db.get(OutboxEvent, event_id, with_for_update=True)
+    if event is None:
+        raise HTTPException(404, "Unknown event")
+    if event.failed_at is None or event.delivered_at is not None:
+        raise HTTPException(409, "Only failed events can be requeued")
+    await AuditService(db).log(
+        action="OUTBOX_REDELIVERY",
+        actor_type="ADMIN",
+        actor_id=actor.user_id,
+        resource_type="OUTBOX_EVENT",
+        resource_id=str(event_id),
+        old_state={
+            "attempts": event.attempts,
+            "generation": event.generation,
+            "failed_at": event.failed_at.isoformat(),
+            "error": event.last_error,
+        },
+        extra_data={"reason": request.reason},
+    )
+    event.attempts = 0
+    event.generation += 1
+    event.failed_at = event.last_error = None
+    event.next_attempt = func.now()
+    await db.commit()
+    return {"id": event_id, "status": "queued"}
+
+
 @router.get("/api/v1/operations", dependencies=[Depends(rate_limit)])
 async def operations(
     response: Response,
@@ -44,12 +99,7 @@ async def operations(
     db: AsyncSession = Depends(get_db),
     q: str = Query("", max_length=128),
 ):
-    try:
-        operator = await db.get(User, UUID(actor.user_id))
-    except ValueError:
-        operator = None
-    if not operator or not operator.is_active or not operator.is_operator:
-        raise HTTPException(403, "Operator role required")
+    await require_operator(db, actor)
     response.headers["Cache-Control"] = "no-store"
     tenant = db.info.get("tenant", "default")
     q = q.strip()
@@ -155,6 +205,15 @@ async def operations(
             )
     return dict(
         tenant=tenant,
+        workers=await health(db),
+        oldest_pending_seconds=await db.scalar(
+            text("""SELECT greatest(0,extract(epoch FROM now()-min(created_at))::int)
+        FROM outbox_events WHERE delivered_at IS NULL AND failed_at IS NULL""")
+        ),
+        longest_lock_wait_seconds=await db.scalar(
+            text("""SELECT greatest(0,extract(epoch FROM clock_timestamp()-min(waitstart))::int)
+        FROM pg_locks WHERE NOT granted AND pid IN (SELECT pid FROM pg_stat_activity WHERE datname=current_database())""")
+        ),
         counts=dict(counts),
         held={c: str(n) for c, n in totals},
         alerts=[

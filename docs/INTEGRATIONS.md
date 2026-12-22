@@ -89,7 +89,7 @@ Keys for the same owner share that owner's idempotency namespace.
 ## Operator access
 
 Open `/ops` to sign in with tenant name, email and password. The sign-in page
-is public. The read-only data API requires an active user with the operator
+is public. The dashboard and event redelivery API requires an active user with the operator
 flag in the selected database. Registration never grants this flag.
 
 A database administrator can grant a reviewed user access after confirming the

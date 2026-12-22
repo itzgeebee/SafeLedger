@@ -1,4 +1,6 @@
-from fastapi import Request
+import asyncio
+
+from fastapi import HTTPException, Request
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -50,5 +52,9 @@ AsyncSessionLocal = async_sessionmaker(
 async def get_db(request: Request):
     tenant, pool = select_pool(request)
     async with pool() as session:
-        await check_binding(session, tenant)
+        try:
+            async with asyncio.timeout(5):
+                await check_binding(session, tenant)
+        except Exception as exc:
+            raise HTTPException(503, "Tenant database unavailable") from exc
         yield session

@@ -92,3 +92,71 @@ async def test_audited_redelivery(operator, isolated_sessions):
             row.payload == event.payload and row.failed_at is None and row.attempts == 0
         )
         assert (await db.scalars(select(AuditLog))).one().resource_id == str(event.id)
+
+
+async def test_shared_limit_and_delivered_retention(isolated_sessions):
+    import asyncio
+    from datetime import timedelta
+
+    from app.maintenance import prune
+    from app.middleware.rate_limit import shared_limit
+
+    assert sorted(
+        await asyncio.gather(
+            *(shared_limit(isolated_sessions, "default", "test") for _ in range(4))
+        )
+    ) in (
+        [1, 2, 3, 4],
+        [1, 1, 2, 3],
+        [1, 1, 2, 2],
+    )  # Requests may cross a minute boundary.
+    past = datetime.now(UTC) - timedelta(days=8)
+    async with isolated_sessions.begin() as db:
+        for kind, fields in [
+            ("pending", {}),
+            ("failed", dict(failed_at=past)),
+            ("recent", dict(delivered_at=datetime.now(UTC))),
+            ("old", dict(delivered_at=past)),
+        ]:
+            db.add(OutboxEvent(kind=kind, payload={}, **fields))
+        await db.flush()
+        await prune(db, 7)
+        assert set(await db.scalars(select(OutboxEvent.kind))) == {
+            "pending",
+            "failed",
+            "recent",
+        }
+
+
+async def test_unavailable_database_is_sanitized():
+    from unittest.mock import MagicMock
+
+    app = create_app()
+    pool = MagicMock()
+    pool.return_value.__aenter__.return_value.scalar.side_effect = OSError(
+        "internal db host"
+    )
+    app.state.tenants = {"default": pool}
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="https://test"
+    ) as client:
+        response = await client.get("/health/ready")
+        assert response.status_code == 503 and "internal db host" not in response.text
+
+
+async def test_production_startup_refuses_stale_database(
+    isolated_sessions, monkeypatch
+):
+    from app.main import settings
+
+    monkeypatch.setattr(settings, "ENV", "production")
+    app = create_app()
+    app.state.tenants = {"default": isolated_sessions}
+    async with isolated_sessions.begin() as db:
+        await db.execute(text("UPDATE alembic_version SET version_num='ab134a613c21'"))
+    from fastapi import HTTPException
+
+    with pytest.raises(HTTPException) as error:
+        async with app.router.lifespan_context(app):
+            pytest.fail("incompatible application started")
+    assert error.value.status_code == 503
