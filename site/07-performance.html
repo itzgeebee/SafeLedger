@@ -1,0 +1,40 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>What I learned by giving one wallet 100,000 entries</title><style>*{box-sizing:border-box}body{color:#142e39;background:#fffdf8;font:19px/1.65 Georgia,serif;max-width:810px;margin:auto;padding:4vw 5vw 8vw}a{color:#006658;text-underline-offset:3px;overflow-wrap:anywhere}h1,h2,nav,summary,table,header{font-family:system-ui,sans-serif;line-height:1.25}h1{font-size:clamp(32px,5vw,48px);letter-spacing:-.04em}h2{font-size:25px;margin-top:1.65em}header{font-size:13px;letter-spacing:.13em;color:#006658;font-weight:700;border-top:5px solid;padding-top:16px}article{margin:3em 0 5em}summary{cursor:pointer;font-weight:600}details{padding:1.2em;background:#eef6f3;margin-top:2em}pre{padding:1em;background:#102e38;color:#fff;overflow:auto;font-size:14px}code{overflow-wrap:anywhere}table{width:100%;border-collapse:collapse;font-size:clamp(12px,2vw,16px)}td,th{padding:10px 4px;border-bottom:1px solid #abcac4}nav a{display:block;margin:1em 0}nav{margin-bottom:4em}article+article{border-top:2px solid #006658}@media print{article+article{break-before:page}pre{white-space:pre-wrap}nav{display:none}}</style><header><a href="index.html#notes">← SAFELEDGER</a> &nbsp; / &nbsp; v0.2.0 &nbsp; / &nbsp; ENGINEERING NOTES</header><article><h1>What I learned by giving one wallet 100,000 entries</h1>
+<p><em>By Gideon Balogun</em></p>
+<p>If the journal says a customer has ₦100 but the cached balance says ₦150, should the service approve a ₦120 debit?</p>
+<p>It’s an easy question until the wallet has years of history and the debit is competing with several others. The straightforward way to catch that error has a cost. I wanted to measure it before trying to optimise it away.</p>
+<h2>Why sum history at all?</h2>
+<p>SafeLedger stores a balance projection, a convenient total updated as money moves. A missing projection can be rebuilt from journal entries. An existing projection that disagrees with those entries is a different problem. Which posting did we miss, and when did it happen?</p>
+<p>For affected wallet debits, v0.2.0 compares the posted history, cached balance and active reservations in one database statement. If a stored projection disagrees, the operation stops. A maintenance worker separately scans for discrepancies and records alerts. It leaves the financial records untouched.</p>
+<p>There’s a <a href="https://github.com/itzgeebee/SafeLedger/blob/v0.2.0/app/tests/test_release_candidates.py">regression test</a> for the ₦120 question. The test sets the projection to ₦150, attempts the payment and reads history again. The wallet still has ₦100.</p>
+<h2>What the measurement included</h2>
+<p>I ran the <a href="https://github.com/itzgeebee/SafeLedger/blob/v0.2.0/ci/drill.py">local drill</a> on PostgreSQL 16. For each account size, it loaded synthetic debit and credit rows into an indexed temporary table, analysed the table, checked the result and timed 15 warm snapshots.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align:right">Journal entries for one account</th>
+<th style="text-align:right">Median snapshot time</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">100</td>
+<td style="text-align:right">0.73 ms</td>
+</tr>
+<tr>
+<td style="text-align:right">10,000</td>
+<td style="text-align:right">2.97 ms</td>
+</tr>
+<tr>
+<td style="text-align:right">100,000</td>
+<td style="text-align:right">24.49 ms</td>
+</tr>
+</tbody>
+</table>
+<p>A snapshot is one part of a transfer. This measurement excludes an HTTP trip, a new posting and the wait behind other writers. It tells me where to investigate as accounts grow. It cannot tell a company how many payments its deployment will sustain.</p>
+<p>The same drill has a separate experiment. Eight clients submit 100 transfers from one funded wallet. In this local run, it reached 102.9 committed transfers per second with a 192.66 ms p95. Those transfers used a small account history. Combining the throughput result with the 100,000-entry result would describe a workload I didn’t run.</p>
+<h2>The experiment I want next</h2>
+<p>I’d cross two dimensions. Use short and long histories, then compare a single busy source account with independent sources. Keep the number of clients and total requests constant. Record lock waits, time spent executing the snapshot, p95 latency, failures and final balances.</p>
+<p>If a long history dominates even with independent sources, investigate the cost of reading history. If a single busy source dominates at every history size, look at how long locks are held. Both effects can exist at once.</p>
+<p>A verified checkpoint and a sum of later postings might reduce the work. Before considering it, I’d want a test that corrupts the checkpoint, a recovery procedure and proof that the original ₦120 debit still fails.</p>
+<p>If you work with PostgreSQL, <a href="https://github.com/itzgeebee/SafeLedger/blob/v0.2.0/docs/STAGING.md#restore-and-performance-drills">run the drill</a> on a disposable local cluster. Share your hardware, database version, workload and final reconciliation result in a <a href="https://github.com/itzgeebee/SafeLedger/issues/new">GitHub issue</a>. I’d especially welcome a pull request that makes the two-dimensional experiment easy for someone else to reproduce.</p>
+</article></html>
