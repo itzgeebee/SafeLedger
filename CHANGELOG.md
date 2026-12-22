@@ -1,0 +1,50 @@
+# Changelog
+
+## 0.2.0 — 2026-12-22
+
+This release covers 28 issues across five milestones. The server and the
+`safeledger-client` distribution share version 0.2.0.
+
+### Added
+
+- [P1 · Payments](https://github.com/itzgeebee/SafeLedger/pull/12) added
+  reservations, capture and release, book and available balances, paginated
+  statements and a transactional outbox for signed notifications.
+- [P2 · Integrations](https://github.com/itzgeebee/SafeLedger/pull/17) added
+  database-per-tenant isolation, scoped revocable keys, an asynchronous
+  Python client and an operator dashboard.
+- [P3 · Reliability](https://github.com/itzgeebee/SafeLedger/pull/26) added
+  optional hold deadlines, keyed partial captures, scheduled reconciliation
+  and durable alerts for detected and resolved discrepancies.
+- [P4 · Operations](https://github.com/itzgeebee/SafeLedger/pull/35) added
+  schema-aware startup and readiness, migration-gated staging, worker health,
+  shared request limits, audited redelivery, optional retention for delivered
+  events, a restore drill and CI package builds.
+
+### Fixed
+
+- [P0 · Integrity](https://github.com/itzgeebee/SafeLedger/pull/7) preserved
+  historical balances when projections are missing, enforced account access,
+  strengthened immutable and balanced postings, and made schema setup and
+  infrastructure account seeding repeatable.
+- Overlapping identical transfers replay the winner even when the original
+  debit consumes the available funds. Equivalent decimal spellings replay
+  consistently. Audit records distinguish retries from new postings.
+- Reversals report principal and fees separately. Direct self-transfers are
+  rejected. An inconsistent cached balance blocks affected user debits.
+
+### Upgrade notes
+
+1. Stop workers and writers. Back up every tenant and investigate differences
+   reported by `app/db/reconcile.sql`. Check historical transactions balance
+   by currency and resolve duplicate infrastructure accounts before migrating.
+2. Run `alembic upgrade head` and `alembic check` per database. Confirm revision
+   `ce104890ab17`, tenant binding and runtime grants. Deploy compatible API and
+   worker versions together. Production rejects unsafe debug and simulation flags.
+3. Verify readiness, reconciliation, worker heartbeats and receiver receipts
+   before reopening traffic. Follow the [runbook](docs/STAGING.md) for recovery.
+
+Legacy global keys can return HTTP 409 and require reconciliation. Existing
+holds retain their terms. A bodyless capture collects the outstanding amount.
+Each amount-based capture requires its own idempotency key. Some downgrades
+refuse to discard active terms or receipts. Preserve the pre-upgrade backup.

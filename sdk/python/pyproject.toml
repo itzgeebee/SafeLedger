@@ -1,13 +1,32 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "safeledger-client"
 version = "0.2.0"
 description = "Async Python client for the SafeLedger wallet API"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{name = "Gideon Balogun"}]
+keywords = ["ledger", "payments", "wallet", "asyncio"]
+classifiers = [
+  "Framework :: AsyncIO",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Office/Business :: Financial :: Accounting",
+]
 requires-python = ">=3.11"
 dependencies = ["httpx>=0.26,<1"]
+
+[project.urls]
+Homepage = "https://github.com/itzgeebee/SafeLedger"
+Documentation = "https://github.com/itzgeebee/SafeLedger/blob/v0.2.0/docs/INTEGRATIONS.md"
+Source = "https://github.com/itzgeebee/SafeLedger/tree/v0.2.0/sdk/python"
+Issues = "https://github.com/itzgeebee/SafeLedger/issues"
+Changelog = "https://github.com/itzgeebee/SafeLedger/blob/v0.2.0/CHANGELOG.md"
 
 [tool.setuptools]
 packages = ["safeledger"]
