@@ -40,7 +40,8 @@ jobs:
           node --check app/operations/console.js
           pytest -q
       - name: Exercise migrations, load and isolated restore
-        if: matrix.postgres == '15'
+        env:
+          DRILL_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
         run: python -m ci.drill
       - name: Build and install distributions
         run: |

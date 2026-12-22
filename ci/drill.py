@@ -146,17 +146,31 @@ def main():
             command(sys.executable, "-m", "alembic", "upgrade", rev)
         command(sys.executable, "-m", "alembic", "check")
         asyncio.run(exercise())
-        with tempfile.TemporaryDirectory() as tmp:
-            dump = tmp + "/snapshot.dump"
-            command("pg_dump", "-Fc", "-f", dump, source)
+        # CI uses the server's own utilities so archive SQL matches the server.
+        prefix = []
+        if container := os.getenv("DRILL_POSTGRES_CONTAINER"):
+            prefix = ["docker", "exec", "-i", container]
+        with tempfile.TemporaryFile() as archive:
+            subprocess.run(
+                [*prefix, "pg_dump", "-U", url.username, "-Fc", source],
+                stdout=archive,
+                check=True,
+            )
+            archive.seek(0)
             start = perf_counter()
-            command(
-                "pg_restore",
-                "--exit-on-error",
-                "--single-transaction",
-                "-d",
-                target,
-                dump,
+            subprocess.run(
+                [
+                    *prefix,
+                    "pg_restore",
+                    "-U",
+                    url.username,
+                    "--exit-on-error",
+                    "--single-transaction",
+                    "-d",
+                    target,
+                ],
+                stdin=archive,
+                check=True,
             )
             assert snapshot(source) == snapshot(target)
             assert not subprocess.check_output(

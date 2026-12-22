@@ -71,7 +71,7 @@ than that interval. Pending and failed events remain. Deletion is irreversible.
 ## Restore and performance drills
 
 Run `python -m ci.drill` from a development install with PostgreSQL client
-tools and a disposable loopback DATABASE_URL. The role needs CREATEDB.
+tools matching the server major version and a disposable loopback DATABASE_URL. The role needs CREATEDB.
 The drill creates two randomly named databases and drops only those it
 created. It upgrades through P3, runs 100 committed transfers from eight
 clients on the same source, checks balances, and measures 15 warm snapshots
