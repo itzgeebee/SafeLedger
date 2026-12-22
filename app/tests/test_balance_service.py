@@ -62,7 +62,9 @@ class TestBalanceServiceEnsureSufficientFunds:
         service = BalanceService(mock_session)
 
         # Mock get_balance
-        with patch.object(service, "get_balance", return_value=Decimal("1000.00")):
+        with patch.object(
+            service, "snapshot", return_value=(Decimal("1000.00"), Decimal("0"))
+        ):
             # Should not raise
             await service.ensure_sufficient_funds(
                 account_id=account_id,
@@ -79,7 +81,9 @@ class TestBalanceServiceEnsureSufficientFunds:
         service = BalanceService(mock_session)
 
         # Mock get_balance to return low balance
-        with patch.object(service, "get_balance", return_value=Decimal("100.00")):
+        with patch.object(
+            service, "snapshot", return_value=(Decimal("100.00"), Decimal("0"))
+        ):
             with pytest.raises(InsufficientFundsError):
                 await service.ensure_sufficient_funds(
                     account_id=account_id,
@@ -95,7 +99,9 @@ class TestBalanceServiceEnsureSufficientFunds:
 
         service = BalanceService(mock_session)
 
-        with patch.object(service, "get_balance", return_value=Decimal("500.00")):
+        with patch.object(
+            service, "snapshot", return_value=(Decimal("500.00"), Decimal("0"))
+        ):
             # Should not raise
             await service.ensure_sufficient_funds(
                 account_id=account_id,
@@ -111,7 +117,9 @@ class TestBalanceServiceEnsureSufficientFunds:
 
         service = BalanceService(mock_session)
 
-        with patch.object(service, "get_balance", return_value=Decimal("0.00")):
+        with patch.object(
+            service, "snapshot", return_value=(Decimal("0.00"), Decimal("0"))
+        ):
             # Should not raise
             await service.ensure_sufficient_funds(
                 account_id=account_id,

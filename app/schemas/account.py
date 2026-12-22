@@ -2,7 +2,7 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, computed_field
 
 
 class AccountResponse(BaseModel):
@@ -13,16 +13,24 @@ class AccountResponse(BaseModel):
     is_active: bool
     created_at: datetime | None = None
 
-    class Config:
-        from_attributes = True
+    model_config = {"from_attributes": True}
 
 
 class BalanceResponse(BaseModel):
     account_id: UUID
     currency: str
     balance: Decimal
+    held_balance: Decimal = Decimal("0.00")
 
-    model_config = {"json_encoders": {Decimal: str}}
+    @computed_field
+    @property
+    def book_balance(self) -> Decimal:
+        return self.balance
+
+    @computed_field
+    @property
+    def available_balance(self) -> Decimal:
+        return self.balance - self.held_balance
 
 
 class CreateAccountRequest(BaseModel):
@@ -49,3 +57,20 @@ def account_to_response(account) -> AccountResponse:
         is_active=account.is_active,
         created_at=account.created_at if hasattr(account, "created_at") else None,
     )
+
+
+class StatementEntry(BaseModel):
+    id: UUID
+    transaction_id: UUID
+    created_at: datetime
+    operation: str
+    entry_type: str
+    amount: Decimal
+    currency: str
+    reference: str | None
+    reversal_of: UUID | None
+
+
+class StatementPage(BaseModel):
+    entries: list[StatementEntry]
+    next_cursor: UUID | None

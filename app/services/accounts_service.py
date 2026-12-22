@@ -4,9 +4,11 @@ Follows Separation of Concerns: Router → Service → Repository
 """
 
 import logging
+from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
+from sqlalchemy import func, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.exceptions import (
@@ -18,6 +20,8 @@ from app.domain.exceptions import (
 from app.infrastructure.repositories.accounts_repo import AccountsRepository
 from app.middleware.auth import CurrentUser
 from app.models.account import Account, AccountType
+from app.models.ledger_entry import Journal, LedgerEntry
+from app.schemas.account import StatementEntry, StatementPage
 from app.services.balance_service import BalanceService
 
 logger = logging.getLogger(__name__)
@@ -48,8 +52,6 @@ class AccountsService:
         Returns the full Account model with all fields.
         Raises AccountNotFoundError if not found.
         """
-        from sqlalchemy import select
-
         stmt = select(Account).where(Account.id == account_id)
         result = await self.session.execute(stmt)
         account = result.scalar_one_or_none()
@@ -169,9 +171,63 @@ class AccountsService:
         """
         Get all accounts for a specific owner.
         """
-        from sqlalchemy import select
-
         self._authorize(owner_id)
         stmt = select(Account).where(Account.owner_id == owner_id)
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
+
+    async def statement(
+        self,
+        account_id: UUID,
+        *,
+        start: datetime | None,
+        end: datetime | None,
+        cursor: UUID | None,
+        limit: int,
+    ) -> StatementPage:
+        await self.get_account(account_id)
+        if start and end and start >= end:
+            raise InvalidAccountError("Start must precede end")
+        entry = LedgerEntry
+        timestamp = func.coalesce(entry.created_at, Journal.created_at)
+        query = (
+            select(
+                entry.id,
+                entry.transaction_id,
+                timestamp.label("created_at"),
+                Journal.operation,
+                entry.entry_type,
+                entry.amount,
+                entry.currency,
+                Journal.reference,
+                Journal.reversal_of,
+            )
+            .join(Journal, Journal.transaction_id == entry.transaction_id)
+            .where(entry.account_id == account_id)
+        )
+        if start:
+            query = query.where(timestamp >= start)
+        if end:
+            query = query.where(timestamp < end)
+        if cursor:
+            anchor = (
+                await self.session.execute(query.where(entry.id == cursor))
+            ).one_or_none()
+            if not anchor:
+                raise InvalidAccountError("Invalid statement cursor")
+            query = query.where(
+                tuple_(timestamp, entry.id) < (anchor.created_at, anchor.id)
+            )
+        rows = (
+            (
+                await self.session.execute(
+                    query.order_by(timestamp.desc(), entry.id.desc()).limit(limit + 1)
+                )
+            )
+            .mappings()
+            .all()
+        )
+        return StatementPage(
+            entries=[StatementEntry.model_validate(r) for r in rows[:limit]],
+            next_cursor=rows[limit - 1]["id"] if len(rows) > limit else None,
+        )

@@ -51,6 +51,7 @@ class LedgerEntry(Base):
             name="chk_entry_type",
         ),
         CheckConstraint("length(currency) = 3", name="chk_currency_length"),
+        Index("ix_statement", "account_id", "created_at", "id"),
         Index(
             "idx_transaction_account",
             "transaction_id",

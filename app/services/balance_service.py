@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.exceptions import InsufficientFundsError
 from app.infrastructure.repositories.balance_repo import BalanceRepository
-from app.models.ledger_entry import LedgerEntry
+from app.models import Balance, Hold, LedgerEntry
 
 
 class BalanceService:
@@ -40,7 +40,15 @@ class BalanceService:
         Calculate balance by scanning ledger entries.
         Used as fallback for accounts without cached balance.
         """
-        stmt = select(
+        stmt = self._history(account_id, currency)
+        result = await self.session.execute(stmt)
+        balance: Decimal = result.scalar_one()
+
+        return balance
+
+    @staticmethod
+    def _history(account_id: UUID, currency: str):
+        return select(
             func.coalesce(
                 func.sum(LedgerEntry.amount).filter(LedgerEntry.entry_type == "CREDIT"),
                 0,
@@ -54,10 +62,27 @@ class BalanceService:
             LedgerEntry.currency == currency,
         )
 
-        result = await self.session.execute(stmt)
-        balance: Decimal = result.scalar_one()
-
-        return balance
+    async def snapshot(
+        self, account_id: UUID, currency: str, *, exclude_hold: UUID | None = None
+    ) -> tuple[Decimal, Decimal]:
+        """Read posted and reserved funds at one PostgreSQL snapshot."""
+        cached = (
+            select(Balance.balance)
+            .filter_by(account_id=account_id, currency=currency)
+            .scalar_subquery()
+        )
+        book = func.coalesce(
+            cached, self._history(account_id, currency).scalar_subquery()
+        )
+        held = select(func.coalesce(func.sum(Hold.amount), 0)).filter_by(
+            source_account_id=account_id, currency=currency, status="reserved"
+        )
+        if exclude_hold is not None:
+            held = held.where(Hold.id != exclude_hold)
+        posted, reserved = (
+            await self.session.execute(select(book, held.scalar_subquery()))
+        ).one()
+        return posted, reserved
 
     async def ensure_sufficient_funds(
         self,
@@ -65,6 +90,8 @@ class BalanceService:
         currency: str,
         required_amount: Decimal,
         account_type: str = "USER",
+        *,
+        exclude_hold: UUID | None = None,
     ) -> None:
         """
         Verify that an account has enough funds for a debit.
@@ -73,7 +100,10 @@ class BalanceService:
         if account_type != "USER":
             return
 
-        balance = await self.get_balance(account_id, currency)
+        book, held = await self.snapshot(
+            account_id, currency, exclude_hold=exclude_hold
+        )
+        balance = book - held
 
         if balance < required_amount:
             raise InsufficientFundsError(
