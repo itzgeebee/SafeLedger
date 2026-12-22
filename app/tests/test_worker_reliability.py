@@ -48,8 +48,10 @@ async def test_heartbeat_has_lower_and_upper_bounds(isolated_sessions):
         assert (await runtime.health(db))["outbox"]["healthy"]
         for seconds in (61, -3600):
             await db.execute(
-                text("""UPDATE worker_health SET seen_at =
-                clock_timestamp() - make_interval(secs => :seconds)"""),
+                text(
+                    """UPDATE worker_health SET seen_at =
+                clock_timestamp() - make_interval(secs => :seconds)"""
+                ),
                 {"seconds": seconds},
             )
             assert not (await runtime.health(db))["outbox"]["healthy"]

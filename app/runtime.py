@@ -24,12 +24,14 @@ async def check_schema(db):
             if rev != REVISION:
                 raise ValueError("Migration required")
             await db.execute(
-                text("""SELECT h.id,h.status,h.captured_amount,h.expires_at,
+                text(
+                    """SELECT h.id,h.status,h.captured_amount,h.expires_at,
             o.id,o.generation,o.attempts,o.next_attempt,o.delivered_at,o.failed_at,
             o.last_error,o.kind,o.payload,o.created_at,w.name,r.client,r.window_start,
             b.balance,l.amount,w.seen_at,r.hits,a.detected_at,c.request_key
             FROM holds h,outbox_events o,balances b,ledger_entries l,worker_health w,
-            request_windows r,balance_alerts a,hold_captures c WHERE false""")
+            request_windows r,balance_alerts a,hold_captures c WHERE false"""
+                )
             )
     except Exception as exc:
         raise HTTPException(503, "Database unavailable or incompatible") from exc
@@ -37,8 +39,10 @@ async def check_schema(db):
 
 async def heartbeat(db, name):
     await db.execute(
-        text("""INSERT INTO worker_health VALUES (:name,clock_timestamp())
-    ON CONFLICT(name) DO UPDATE SET seen_at=excluded.seen_at"""),
+        text(
+            """INSERT INTO worker_health VALUES (:name,clock_timestamp())
+    ON CONFLICT(name) DO UPDATE SET seen_at=excluded.seen_at"""
+        ),
         {"name": name},
     )
 

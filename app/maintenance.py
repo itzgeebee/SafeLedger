@@ -88,10 +88,12 @@ async def prune(db, days):
     if days < 1:
         raise ValueError("Retention must be positive")
     return await db.execute(
-        text("""DELETE FROM outbox_events WHERE id IN (
+        text(
+            """DELETE FROM outbox_events WHERE id IN (
     SELECT id FROM outbox_events WHERE delivered_at IS NOT NULL AND failed_at IS NULL
     AND delivered_at < now()-make_interval(days=>:days)
-    ORDER BY delivered_at LIMIT 1000 FOR UPDATE SKIP LOCKED)"""),
+    ORDER BY delivered_at LIMIT 1000 FOR UPDATE SKIP LOCKED)"""
+        ),
         {"days": days},
     )
 
