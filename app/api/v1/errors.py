@@ -11,6 +11,7 @@ from app.domain.exceptions import (
     InvalidAccountError,
     SafeLedgerError,
     TransactionNotFoundError,
+    UnauthorizedActionError,
 )
 from app.services.auth_service import (
     AccountDisabledError,
@@ -71,6 +72,10 @@ def map_auth_exception(exc: Exception) -> HTTPException:
 
 def map_account_exception(exc: Exception) -> HTTPException:
     """Map account exceptions to appropriate HTTP responses."""
+    if isinstance(exc, HTTPException):
+        return exc
+    if isinstance(exc, UnauthorizedActionError):
+        return HTTPException(status_code=403, detail="Account access denied")
     if isinstance(exc, AccountNotFoundError):
         return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=exc.message)
     if isinstance(exc, AccountAlreadyExistsError):
@@ -92,6 +97,8 @@ def map_account_exception(exc: Exception) -> HTTPException:
 
 def map_transfer_exception(exc: Exception) -> HTTPException:
     """Map transfer exceptions to appropriate HTTP responses."""
+    if isinstance(exc, UnauthorizedActionError):
+        return HTTPException(status_code=403, detail="Transfer access denied")
     if isinstance(exc, (AccountNotFoundError, TransactionNotFoundError)):
         return HTTPException(status_code=404, detail=exc.message)
     if isinstance(exc, (DuplicateTransactionError, IdempotencyKeyConflictError)):

@@ -13,8 +13,10 @@ from app.domain.exceptions import (
     AccountAlreadyExistsError,
     AccountNotFoundError,
     InvalidAccountError,
+    UnauthorizedActionError,
 )
 from app.infrastructure.repositories.accounts_repo import AccountsRepository
+from app.middleware.auth import CurrentUser
 from app.models.account import Account, AccountType
 from app.services.balance_service import BalanceService
 
@@ -29,10 +31,15 @@ class AccountsService:
     Should NOT contain HTTP-specific logic.
     """
 
-    def __init__(self, session: AsyncSession):
+    def __init__(self, session: AsyncSession, *, actor: CurrentUser):
+        self.actor = actor
         self.session = session
         self.accounts_repo = AccountsRepository(session)
         self.balance_service = BalanceService(session)
+
+    def _authorize(self, owner_id: str | None) -> None:
+        if owner_id != self.actor.user_id and not self.actor.has_scope("admin"):
+            raise UnauthorizedActionError("Owner or administrator required")
 
     async def get_account(self, account_id: UUID) -> Account:
         """
@@ -50,6 +57,7 @@ class AccountsService:
         if not account:
             raise AccountNotFoundError(f"Account {account_id} not found")
 
+        self._authorize(account.owner_id)
         return account
 
     async def get_account_balance(
@@ -63,7 +71,8 @@ class AccountsService:
         First verifies account exists, then retrieves balance.
         """
         # Verify account exists
-        await self.accounts_repo.get_ledger_account(account_id)
+        account = await self.accounts_repo.get_ledger_account(account_id)
+        self._authorize(account.owner_id)
 
         # Get balance
         balance = await self.balance_service.get_balance(account_id, currency)
@@ -101,6 +110,7 @@ class AccountsService:
                 "owner_id must be null for SYSTEM and SETTLEMENT accounts"
             )
 
+        self._authorize(owner_id)
         # Create account
         account = Account(
             owner_id=owner_id,
@@ -161,6 +171,7 @@ class AccountsService:
         """
         from sqlalchemy import select
 
+        self._authorize(owner_id)
         stmt = select(Account).where(Account.owner_id == owner_id)
         result = await self.session.execute(stmt)
         return list(result.scalars().all())

@@ -11,6 +11,7 @@ class Settings(BaseModel):
     # App
     APP_NAME: str = "safeLedger"
     ENV: str = "development"
+    ENABLE_SIMULATION: bool = False
     DEBUG: bool = False
 
     # Database
@@ -49,6 +50,7 @@ def get_settings() -> Settings:
         DATABASE_URL=os.getenv("DATABASE_URL"),
         TEST_DATABASE_URL=os.getenv("TEST_DATABASE_URL"),
         SECRET_KEY=os.getenv("SECRET_KEY", "dev-only-secret"),
+        ENABLE_SIMULATION=os.getenv("ENABLE_SIMULATION", "false").lower() == "true",
         DEBUG=os.getenv("DEBUG", "false").lower() == "true",
         ENV=os.getenv("ENV", "development"),
         DB_ECHO=os.getenv("DB_ECHO", "false").lower() == "true",

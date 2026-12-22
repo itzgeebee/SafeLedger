@@ -26,6 +26,7 @@ class AccountsRepository:
             currency=account.currency,
             is_active=account.is_active,
             account_type=account.account_type,
+            owner_id=account.owner_id,
         )
 
     async def get_system_account(self, currency: str) -> LedgerAccount:
@@ -46,6 +47,7 @@ class AccountsRepository:
             currency=account.currency,
             is_active=account.is_active,
             account_type=account.account_type,
+            owner_id=account.owner_id,
         )
 
     async def get_settlement_account(self, currency: str) -> LedgerAccount:
@@ -66,6 +68,7 @@ class AccountsRepository:
             currency=account.currency,
             is_active=account.is_active,
             account_type=account.account_type,
+            owner_id=account.owner_id,
         )
 
     async def get_accounts_for_update(self, account_ids: list[UUID]) -> dict:
@@ -92,6 +95,7 @@ class AccountsRepository:
                 currency=r.currency,
                 is_active=r.is_active,
                 account_type=r.account_type,
+                owner_id=r.owner_id,
             )
             for r in rows
         }

@@ -7,8 +7,9 @@ import pytest
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.domain.exceptions import InsufficientFundsError
+from app.middleware.auth import CurrentUser
 from app.models.account import Account, AccountType
-from app.models.ledger_entry import LedgerEntry
+from app.models.ledger_entry import Journal, LedgerEntry
 from app.schemas.transfer import TransferRequest
 from app.services.transfer_service import TransferService
 
@@ -49,8 +50,22 @@ async def test_concurrent_transfers_one_fails_due_to_insufficient_funds(db_engin
             ]
         )
 
-        # credit source with 100 USD (single CREDIT entry)
+        settlement = uuid4()
+        session.add(
+            Account(id=settlement, currency="USD", account_type=AccountType.SETTLEMENT)
+        )
         tx_id = uuid4()
+        session.add(Journal(transaction_id=tx_id, operation="opening", entry_count=2))
+        await session.flush()
+        session.add(
+            LedgerEntry(
+                transaction_id=tx_id,
+                account_id=settlement,
+                amount=Decimal("100.00"),
+                entry_type="DEBIT",
+                currency="USD",
+            )
+        )
         session.add(
             LedgerEntry(
                 transaction_id=tx_id,
@@ -64,7 +79,9 @@ async def test_concurrent_transfers_one_fails_due_to_insufficient_funds(db_engin
 
     async def run_transfer(session_maker, source, dest, amount, key):
         async with session_maker() as s:
-            svc = TransferService(s)
+            svc = TransferService(
+                s, actor=CurrentUser(user_id="user1", scopes=["transfers:write"])
+            )
             req = TransferRequest(
                 source_account_id=source,
                 destination_account_id=dest,

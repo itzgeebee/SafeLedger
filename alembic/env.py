@@ -49,7 +49,7 @@ config.set_main_option("sqlalchemy.url", sync_database_url)
 
 
 def run_migrations_online():
-    connectable = engine_from_config(
+    connectable = config.attributes.get("engine") or engine_from_config(
         config.get_section(config.config_ini_section),
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,

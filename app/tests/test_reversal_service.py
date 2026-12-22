@@ -13,6 +13,7 @@ from app.domain.exceptions import (
     InvalidReversalError,
 )
 from app.domain.ledger import LedgerEntrySpec, LedgerTransaction
+from app.middleware.auth import CurrentUser
 from app.services.reversal_services import ReversalService
 
 
@@ -24,7 +25,7 @@ class TestReversalServiceExecute:
     @pytest.fixture
     def mock_session_internal(self):
         session = AsyncMock()
-        session.in_transaction.return_value = False
+        session.in_transaction = MagicMock(return_value=False)
         session.is_active = True
         # session.begin is a regular method returning an async context manager
         session.begin = MagicMock()
@@ -69,7 +70,9 @@ class TestReversalServiceExecute:
         self, mock_session, mock_original_transaction
     ):
         """Successful reversal should persist entries and return response."""
-        service = ReversalService(mock_session)
+        service = ReversalService(
+            mock_session, actor=CurrentUser(user_id="operator", scopes=["admin"])
+        )
 
         # Mock all internal dependencies
         service.idempotency_service = AsyncMock()
@@ -112,7 +115,9 @@ class TestReversalServiceExecute:
         self, mock_session, mock_original_transaction
     ):
         """Should raise InvalidReversalError if already reversed."""
-        service = ReversalService(mock_session)
+        service = ReversalService(
+            mock_session, actor=CurrentUser(user_id="operator", scopes=["admin"])
+        )
 
         service.idempotency_service = AsyncMock()
         service.idempotency_service.check_or_fail.return_value = None
@@ -134,7 +139,9 @@ class TestReversalServiceExecute:
     @pytest.mark.asyncio
     async def test_execute_replays_idempotent_response(self, mock_session):
         """Should return existing response for same idempotency key."""
-        service = ReversalService(mock_session)
+        service = ReversalService(
+            mock_session, actor=CurrentUser(user_id="operator", scopes=["admin"])
+        )
 
         source_id = "00000000-0000-0000-0000-000000000001"
         dest_id = "00000000-0000-0000-0000-000000000002"
@@ -164,7 +171,9 @@ class TestReversalServiceExecute:
         """Should raise DuplicateTransactionError if reservation fails."""
         from app.domain.exceptions import DuplicateTransactionError
 
-        service = ReversalService(mock_session)
+        service = ReversalService(
+            mock_session, actor=CurrentUser(user_id="operator", scopes=["admin"])
+        )
 
         service.idempotency_service = AsyncMock()
         service.idempotency_service.check_or_fail.return_value = None

@@ -1,8 +1,10 @@
 import logging
+from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.middleware.auth import CurrentUser
 from app.schemas.transfer import TransferRequest, TransferResponse
 from app.services.transfer_service import TransferService
 
@@ -16,23 +18,26 @@ class SimulationService:
 
     def __init__(self, session: AsyncSession):
         self.session = session
-        self.transfer_service = TransferService(session)
+        self.transfer_service = TransferService(
+            session, actor=CurrentUser(user_id="simulation", scopes=["admin"])
+        )
 
     async def simulate_pay_in(
         self,
         user_account_id: UUID,
-        amount: float,
+        amount: Decimal,
         currency: str,
         external_reference: str,
     ) -> TransferResponse:
         """
         Simulate an external pay-in by transferring from the SETTLEMENT account.
         """
-        # Hardcoded settlement account ID from seed_accounts.sql
-        settlement_account_id = UUID("00000000-0000-0000-0000-000000000001")
+        settlement = await self.transfer_service.accounts_repo.get_settlement_account(
+            currency
+        )
 
         payload_request = TransferRequest(
-            source_account_id=settlement_account_id,
+            source_account_id=settlement.id,
             destination_account_id=user_account_id,
             amount=amount,
             currency=currency,

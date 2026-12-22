@@ -207,7 +207,6 @@ marimo/_lsp/
 __marimo__/
 
 # alembic
-alembic/versions/*.py
 alembic/versions/__pycache__/
 alembic/versions/*.pyc
 

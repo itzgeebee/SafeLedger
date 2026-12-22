@@ -108,6 +108,9 @@ This system follows a clean architecture pattern, deliberately avoiding prematur
 5.  **Run migrations**:
     ```bash
     alembic upgrade head
+    alembic check
+    # Using psql configured for the same PostgreSQL database
+    psql -v ON_ERROR_STOP=1 -f app/db/seed_accounts.sql
     ```
 
 ### Running Locally
@@ -159,3 +162,33 @@ MIT License - See the [LICENSE](LICENSE) file for details.
 
 ## Author
 Built and maintained by **Gideon Balogun** (itzgeebee).
+
+### Journal upgrade and access policy
+
+Run migrations with writers stopped. The journal revision takes an exclusive lock
+on ledger entries. It checks historical totals by transaction and currency and
+requires one infrastructure account per type and currency at most. Resolve any
+discrepancies before retrying a failed upgrade. Existing entries receive a
+`legacy` header without inferred actor or reversal details. Downgrading discards
+journal metadata. Back up the database before upgrading.
+
+Run `psql -v ON_ERROR_STOP=1 -f app/db/reconcile.sql` against the target database
+before reopening writes and periodically thereafter. Review every returned row
+against the journal. The report never changes balances. A missing projection
+is initialized under the account lock on the next posting. A pre-existing
+incorrect projection requires separate reconciliation.
+
+- Account services require the owner or an administrator. Supply the authenticated
+  actor explicitly when constructing account, transfer and reversal services.
+- Ordinary transfers require `transfers:write` and an owned user source. Use the
+  external route for settlement. Reversals require `transfers:reverse` or `admin`.
+- Reuse an idempotency key only for the same actor and operation. A legacy global
+  key returns HTTP 409. Reconcile the original transaction before any retry.
+- Amounts and fees must fit two decimal places. Corrections use new journal
+  entries. Direct updates, deletes and truncation of history are rejected.
+- Simulated deposits are disabled by default. For local testing only, set
+  `ENABLE_SIMULATION=true` with `ENV=development` or `ENV=test`.
+
+Tests require a disposable PostgreSQL database with schema creation privileges.
+Set `TEST_DATABASE_URL` to a `postgresql+asyncpg://` URL. The suite applies
+Alembic migrations and checks for model drift in an isolated schema.

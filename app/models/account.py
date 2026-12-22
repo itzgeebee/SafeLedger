@@ -6,9 +6,11 @@ from sqlalchemy import (
     CheckConstraint,
     Column,
     DateTime,
+    Index,
     String,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy import (
     Enum as SQLEnum,
@@ -65,6 +67,13 @@ class Account(Base):
             (account_type IN ('SYSTEM', 'SETTLEMENT') AND owner_id IS NULL)
             """,
             name="chk_account_owner_by_type",
+        ),
+        Index(
+            "uq_infrastructure_currency",
+            "account_type",
+            "currency",
+            unique=True,
+            postgresql_where=text("owner_id IS NULL"),
         ),
         # One account per user per currency
         UniqueConstraint(

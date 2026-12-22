@@ -34,7 +34,7 @@ async def create_p2p_transfer(
     current_user: CurrentUser = Depends(verify_jwt),
     db: AsyncSession = Depends(get_db),
 ):
-    service = TransferService(db)
+    service = TransferService(db, actor=current_user)
     audit = AuditService(db)
 
     try:
@@ -74,7 +74,7 @@ async def create_external_transfer(
     current_user: CurrentUser = Depends(verify_jwt),
     db: AsyncSession = Depends(get_db),
 ):
-    service = TransferService(db)
+    service = TransferService(db, actor=current_user)
     audit = AuditService(db)
 
     try:
@@ -115,7 +115,7 @@ async def reverse_transfer(
     current_user: CurrentUser = Depends(verify_jwt),
     db: AsyncSession = Depends(get_db),
 ):
-    service = ReversalService(db)
+    service = ReversalService(db, actor=current_user)
     audit = AuditService(db)
 
     try:

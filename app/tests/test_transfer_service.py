@@ -12,6 +12,7 @@ from app.domain.exceptions import (
     DuplicateTransactionError,
     InvalidTransferError,
 )
+from app.middleware.auth import CurrentUser
 from app.schemas.transfer import TransferRequest
 from app.services.transfer_service import TransferService
 
@@ -20,7 +21,7 @@ class TestTransferServiceExecute:
     @pytest.fixture
     def mock_session(self):
         session = AsyncMock()
-        session.in_transaction.return_value = False
+        session.in_transaction = MagicMock(return_value=False)
         session.is_active = True
         # Mocking context manager for session.begin() and begin_nested()
         session.begin = MagicMock()
@@ -45,7 +46,9 @@ class TestTransferServiceExecute:
     @pytest.mark.asyncio
     async def test_execute_success_internal(self, mock_session, mock_payload):
         """Should successfully execute internal transfer."""
-        service = TransferService(mock_session)
+        service = TransferService(
+            mock_session, actor=CurrentUser(user_id="operator", scopes=["admin"])
+        )
 
         # Mock dependencies
         service.idempotency_service = AsyncMock()
@@ -90,7 +93,9 @@ class TestTransferServiceExecute:
     @pytest.mark.asyncio
     async def test_execute_success_external(self, mock_session, mock_payload):
         """Should use settlement account for external transfers."""
-        service = TransferService(mock_session)
+        service = TransferService(
+            mock_session, actor=CurrentUser(user_id="operator", scopes=["admin"])
+        )
 
         service.idempotency_service = AsyncMock()
         service.idempotency_service.check_or_fail.return_value = None
@@ -131,7 +136,9 @@ class TestTransferServiceExecute:
     @pytest.mark.asyncio
     async def test_execute_amount_exceeds_limit(self, mock_session, mock_payload):
         """Should raise InvalidTransferError if limit exceeded."""
-        service = TransferService(mock_session)
+        service = TransferService(
+            mock_session, actor=CurrentUser(user_id="operator", scopes=["admin"])
+        )
 
         with patch("app.services.transfer_service.get_settings") as mock_settings:
             mock_settings.return_value.MAX_TRANSACTION_AMOUNT = 50
@@ -145,7 +152,9 @@ class TestTransferServiceExecute:
         self, mock_session, mock_payload
     ):
         """Should return existing response for same idempotency key."""
-        service = TransferService(mock_session)
+        service = TransferService(
+            mock_session, actor=CurrentUser(user_id="operator", scopes=["admin"])
+        )
 
         mock_existing = MagicMock()
         mock_existing.response_body = f'{{"transaction_id": "{uuid4()}", "source_account_id": "{uuid4()}", "destination_account_id": "{uuid4()}", "amount": "100.00", "fee_amount": "0.00", "currency": "NGN", "status": "SUCCESS", "created_at": "2024-01-01T00:00:00Z"}}'
@@ -165,7 +174,9 @@ class TestTransferServiceExecute:
     @pytest.mark.asyncio
     async def test_execute_handles_inflight_conflict(self, mock_session, mock_payload):
         """Should raise DuplicateTransactionError if reservation fail."""
-        service = TransferService(mock_session)
+        service = TransferService(
+            mock_session, actor=CurrentUser(user_id="operator", scopes=["admin"])
+        )
 
         service.idempotency_service = AsyncMock()
         service.idempotency_service.check_or_fail.return_value = None
@@ -198,7 +209,9 @@ class TestTransferServiceExecute:
         self, mock_session, mock_payload
     ):
         """Should replay response if found during reservation check."""
-        service = TransferService(mock_session)
+        service = TransferService(
+            mock_session, actor=CurrentUser(user_id="operator", scopes=["admin"])
+        )
 
         service.idempotency_service = AsyncMock()
         service.idempotency_service.check_or_fail.return_value = None
