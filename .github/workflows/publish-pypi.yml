@@ -1,0 +1,28 @@
+name: Publish verified SafeLedger client 0.2.0
+on: workflow_dispatch
+permissions: {}
+concurrency: pypi-client-020
+jobs:
+  publish:
+    if: github.repository == 'itzgeebee/SafeLedger' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    environment: pypi
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Retrieve the two reviewed distributions from v0.2.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir dist
+          cd dist
+          gh release download v0.2.0 --repo itzgeebee/SafeLedger \
+            --pattern safeledger_client-0.2.0-py3-none-any.whl \
+            --pattern safeledger_client-0.2.0.tar.gz
+          sha256sum --check --strict <<'HASHES'
+          561af7fbfd91c1b46ac57ec9bdf0a5fb5d8fa77c506f3b2d7d3deca224d0533b  safeledger_client-0.2.0-py3-none-any.whl
+          b271c948cbf1b4a90f34bb6dbbf216b4815a31142c408efc987ad2f75b9164de  safeledger_client-0.2.0.tar.gz
+          HASHES
+      - uses: pypa/gh-action-pypi-publish@release/v1
