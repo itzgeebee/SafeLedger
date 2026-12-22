@@ -8,6 +8,7 @@ from app.api.v1.errors import map_transfer_exception
 from app.api.v1.utils import get_client_ip, get_request_id
 from app.db.db import get_db
 from app.middleware.auth import CurrentUser, verify_jwt
+from app.middleware.integrations import write_transfers
 from app.middleware.rate_limit import rate_limit
 from app.schemas.transfer import Transfer, TransferRequest, TransferResponse
 from app.services.audit_service import AuditService
@@ -25,13 +26,13 @@ router = APIRouter(tags=["Transfers"])
 @router.post(
     "/transfers",
     response_model=TransferResponse,
-    dependencies=[Depends(verify_jwt), Depends(rate_limit)],
+    dependencies=[Depends(rate_limit)],
 )
 async def create_p2p_transfer(
     payload: TransferRequest,
     request: Request,
     idempotency_key: str = Header(..., alias="Idempotency-Key"),
-    current_user: CurrentUser = Depends(verify_jwt),
+    current_user: CurrentUser = Depends(write_transfers),
     db: AsyncSession = Depends(get_db),
 ):
     service = TransferService(db, actor=current_user)
@@ -65,13 +66,13 @@ async def create_p2p_transfer(
 @router.post(
     "/transfers/external",
     response_model=TransferResponse,
-    dependencies=[Depends(verify_jwt), Depends(rate_limit)],
+    dependencies=[Depends(rate_limit)],
 )
 async def create_external_transfer(
     payload: Transfer,
     request: Request,
     idempotency_key: str = Header(..., alias="Idempotency-Key"),
-    current_user: CurrentUser = Depends(verify_jwt),
+    current_user: CurrentUser = Depends(write_transfers),
     db: AsyncSession = Depends(get_db),
 ):
     service = TransferService(db, actor=current_user)

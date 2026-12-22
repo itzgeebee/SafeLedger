@@ -1,0 +1,53 @@
+# SafeLedger Python client
+
+From the repository root, run `python -m pip install ./sdk/python` with
+Python 3.11 or newer. Configure a [scoped API key](../../docs/INTEGRATIONS.md).
+The example reads the available balance and first statement page.
+
+```python
+import asyncio
+import os
+from safeledger import Client, LedgerError
+
+async def main():
+    async with Client(
+        os.environ["SAFELEDGER_ORIGIN"],
+        os.environ["SAFELEDGER_KEY"],
+        tenant=os.getenv("SAFELEDGER_TENANT", "default"),
+    ) as api:
+        account = os.environ["ACCOUNT_ID"]
+        try:
+            print((await api.balance(account))["available_balance"])
+            page = await api.statement(account, limit=25)
+            print(len(page["entries"]), page["next_cursor"])
+        except LedgerError as error:
+            print(error.status, error.request_id)
+            raise
+
+asyncio.run(main())
+```
+
+Use an HTTPS origin without an API path. HTTP is allowed only on loopback.
+The client preserves money as Decimal. Supply amounts as decimal strings
+or Decimal objects with up to two decimal places. The HTTP timeout defaults
+to 15 seconds. HTTP errors expose `status`, `detail` and `request_id`.
+Network failures propagate as HTTPX exceptions.
+
+For a real payment, choose one of these patterns inside the client context:
+
+```python
+# Direct posting
+payment = await api.transfer(source, destination, "12.40", "NGN",
+                             key="order-42", reference="invoice-42")
+
+# Separate reservation for another order
+hold = await api.reserve(source, destination, "20.00", "NGN", key="order-43")
+current = await api.hold(hold["id"])
+# When approved, capture. To cancel instead, call api.release(hold["id"]).
+receipt = await api.capture(hold["id"])
+```
+
+The SDK never retries automatically. Persist your original idempotency key and
+request terms before sending. After a timeout, reconcile the result or repeat
+the identical request with the same key. For capture and release, look up the
+hold first and retry only the original action by ID.

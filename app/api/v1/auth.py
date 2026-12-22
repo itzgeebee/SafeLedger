@@ -105,6 +105,7 @@ async def login(
 
         expires_in = settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60
         access_token = create_access_token(
+            tenant=db.info.get("tenant", "default"),
             user_id=str(user.id),
             scopes=["transfers:read", "transfers:write", "accounts:read"],
             expires_delta=timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES),

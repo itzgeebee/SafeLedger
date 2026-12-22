@@ -197,3 +197,11 @@ Alembic migrations and checks for model drift in an isolated schema.
 
 See [Payments guide](docs/PAYMENTS.md) for the hold lifecycle, balance fields,
 statement pagination, signed event delivery and upgrade instructions.
+
+### Business integrations and operations
+
+SafeLedger supports an isolated PostgreSQL database per tenant. Existing
+installations use `default`. Apply the latest migrations before starting
+the API or worker. See [tenant and key setup](docs/INTEGRATIONS.md) for
+provisioning, operator access at `/ops` and rollout. Install the
+[async Python SDK](sdk/python/README.md) with `pip install ./sdk/python`.

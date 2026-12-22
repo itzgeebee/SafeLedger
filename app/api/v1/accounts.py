@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.v1.errors import map_account_exception
 from app.db.db import get_db
 from app.middleware.auth import CurrentUser, verify_jwt
+from app.middleware.integrations import read_accounts, read_transfers
 from app.middleware.rate_limit import rate_limit
 from app.schemas.account import (
     AccountListResponse,
@@ -39,11 +40,11 @@ router = APIRouter(tags=["Accounts"])
 @router.get(
     "/accounts/{account_id}",
     response_model=AccountResponse,
-    dependencies=[Depends(verify_jwt), Depends(rate_limit)],
+    dependencies=[Depends(rate_limit)],
 )
 async def get_account(
     account_id: UUID,
-    current_user: CurrentUser = Depends(verify_jwt),
+    current_user: CurrentUser = Depends(read_accounts),
     db: AsyncSession = Depends(get_db),
 ):
     """Get account details by ID."""
@@ -59,12 +60,12 @@ async def get_account(
 @router.get(
     "/accounts/{account_id}/balance",
     response_model=BalanceResponse,
-    dependencies=[Depends(verify_jwt), Depends(rate_limit)],
+    dependencies=[Depends(rate_limit)],
 )
 async def get_account_balance(
     account_id: UUID,
     currency: str | None = None,
-    current_user: CurrentUser = Depends(verify_jwt),
+    current_user: CurrentUser = Depends(read_accounts),
     db: AsyncSession = Depends(get_db),
 ):
     """Get account balance for a specific currency."""
@@ -171,11 +172,11 @@ async def activate_account(
 @router.get(
     "/users/{owner_id}/accounts",
     response_model=AccountListResponse,
-    dependencies=[Depends(verify_jwt), Depends(rate_limit)],
+    dependencies=[Depends(rate_limit)],
 )
 async def get_user_accounts(
     owner_id: str,
-    current_user: CurrentUser = Depends(verify_jwt),
+    current_user: CurrentUser = Depends(read_accounts),
     db: AsyncSession = Depends(get_db),
 ):
     """Get all accounts for a specific owner."""
@@ -193,7 +194,7 @@ async def get_user_accounts(
 @router.get("/accounts/{account_id}/statement", dependencies=[Depends(rate_limit)])
 async def statement(
     account_id: UUID,
-    current_user: CurrentUser = Depends(verify_jwt),
+    current_user: CurrentUser = Depends(read_transfers),
     db: AsyncSession = Depends(get_db),
     start: AwareDatetime | None = None,
     end: AwareDatetime | None = None,

@@ -6,7 +6,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.errors import map_transfer_exception
 from app.db.db import get_db
-from app.middleware.auth import CurrentUser, verify_jwt
+from app.middleware.auth import CurrentUser
+from app.middleware.integrations import read_transfers, write_transfers
 from app.middleware.rate_limit import rate_limit
 from app.schemas.hold import HoldRequest, HoldResponse
 from app.services.holds import HoldService
@@ -15,7 +16,7 @@ router = APIRouter(prefix="/holds", tags=["Holds"], dependencies=[Depends(rate_l
 
 
 async def service(
-    actor: CurrentUser = Depends(verify_jwt), db: AsyncSession = Depends(get_db)
+    actor: CurrentUser = Depends(write_transfers), db: AsyncSession = Depends(get_db)
 ):
     return HoldService(db, actor)
 
@@ -38,7 +39,12 @@ async def reserve(
 
 
 @router.get("/{hold_id}")
-async def get_hold(hold_id: UUID, holds: Holds) -> HoldResponse:
+async def get_hold(
+    hold_id: UUID,
+    actor: CurrentUser = Depends(read_transfers),
+    db: AsyncSession = Depends(get_db),
+) -> HoldResponse:
+    holds = HoldService(db, actor)
     try:
         return HoldResponse.model_validate(await holds.get(hold_id))
     except Exception as exc:

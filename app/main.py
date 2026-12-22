@@ -1,16 +1,23 @@
+import os
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from opentelemetry.trace import get_current_span
 from sqlalchemy import event
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.api.v1.accounts import router as accounts_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.health import router as health_router
 from app.api.v1.holds import router as holds_router
+from app.api.v1.keys import router as keys_router
+from app.api.v1.operations import router as operations_router
 from app.api.v1.transfers import router as transfers_router
 from app.api.v1.webhooks import router as webhooks_router
 from app.config import get_settings
-from app.db.db import engine
+from app.db.db import AsyncSessionLocal, create_db_engine, engine
+from app.db.tenants import DEFAULT, database_urls
 from app.instrumentation import init_instrumentation, instrument_app_and_db
 from app.middleware.request_logging import RequestLoggingMiddleware
 from app.middleware.security_headers import SecurityHeadersMiddleware
@@ -18,8 +25,19 @@ from app.middleware.security_headers import SecurityHeadersMiddleware
 settings = get_settings()
 
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    await _startup_instrumentation(app)
+    try:
+        yield
+    finally:
+        for pool in app.state.tenants.values():
+            await pool.kw["bind"].dispose()
+
+
 def create_app() -> FastAPI:
     app = FastAPI(
+        lifespan=lifespan,
         title=settings.APP_NAME,
         debug=settings.DEBUG,
         version="0.1.0",
@@ -29,6 +47,14 @@ def create_app() -> FastAPI:
     # --------------------
     # Middleware (order matters: first added = last executed)
     # --------------------
+
+    urls = database_urls(os.getenv("TENANT_DATABASES", "{}"), settings.DATABASE_URL)
+    app.state.tenants = {
+        name: AsyncSessionLocal
+        if name == DEFAULT
+        else async_sessionmaker(create_db_engine(url), expire_on_commit=False)
+        for name, url in urls.items()
+    }
 
     # CORS (tighten in production)
     app.add_middleware(
@@ -49,6 +75,8 @@ def create_app() -> FastAPI:
     # Routers
     # --------------------
     app.include_router(health_router)
+    app.include_router(operations_router)
+    app.include_router(keys_router, prefix="/api/v1")
     app.include_router(holds_router, prefix="/api/v1")
     app.include_router(auth_router, prefix="/api/v1")
     app.include_router(transfers_router, prefix="/api/v1")
@@ -62,8 +90,7 @@ def create_app() -> FastAPI:
 app = create_app()
 
 
-@app.on_event("startup")
-async def _startup_instrumentation() -> None:
+async def _startup_instrumentation(app: FastAPI) -> None:
     # Initialize Prometheus / OpenTelemetry exporters (best-effort)
     init_instrumentation()
 

@@ -13,6 +13,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.db.db import AsyncSessionLocal
+from app.db.tenants import check_binding
 from app.models import OutboxEvent
 
 MAX_ATTEMPTS = 5
@@ -99,6 +100,8 @@ async def deliver_one(
 
 
 async def main():
+    async with AsyncSessionLocal() as db:
+        await check_binding(db, os.environ.get("OUTBOX_TENANT", "default"))
     url = os.environ["OUTBOX_URL"]
     secret = os.environ["OUTBOX_SECRET"].encode()
     target = httpx.URL(url)
