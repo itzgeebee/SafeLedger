@@ -47,6 +47,8 @@ def create_access_token(
     user_id: str,
     scopes: list[str] | None = None,
     expires_delta: timedelta | None = None,
+    *,
+    tenant: str = "default",
 ) -> str:
     """Create a JWT access token."""
     settings = get_settings()
@@ -59,6 +61,7 @@ def create_access_token(
 
     payload = {
         "sub": user_id,
+        "tenant": tenant,
         "jti": str(uuid.uuid4()),
         "iat": now,
         "exp": expire,
@@ -90,6 +93,8 @@ async def verify_jwt(
         user_id: str = payload.get("sub")
         jti: str = payload.get("jti")
 
+        if payload.get("tenant", "default") != db.info.get("tenant", "default"):
+            raise credentials_exception
         if user_id is None or jti is None:
             logger.warning("JWT token missing 'sub' or 'jti' claim")
             raise credentials_exception
@@ -133,6 +138,7 @@ def require_scope(required_scope: str):
 
 async def get_current_user(
     credentials: Annotated[HTTPAuthorizationCredentials, Depends(security)],
+    db: AsyncSession = Depends(get_db),
 ) -> CurrentUser:
     """Alias for verify_jwt for clearer intent in route dependencies."""
-    return await verify_jwt(credentials)
+    return await verify_jwt(credentials, db)

@@ -66,12 +66,17 @@ dev = [
 ]
 
 
-[tool.setuptools]
-packages = ["app"]
+[tool.setuptools.packages.find]
+include = ["app", "app.*"]
+exclude = ["app.tests*"]
+
+[tool.setuptools.package-data]
+app = ["operations/*", "db/*.sql"]
 
 
 [tool.pytest.ini_options]
 testpaths = ["app/tests"]
+pythonpath = ["sdk/python"]
 addopts = "-v"
 asyncio_mode = "auto"
 asyncio_default_test_loop_scope = "session"

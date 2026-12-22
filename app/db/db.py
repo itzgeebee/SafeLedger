@@ -1,3 +1,4 @@
+from fastapi import Request
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -6,6 +7,7 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from app.config import get_settings
+from app.db.tenants import check_binding, select_pool
 
 settings = get_settings()
 
@@ -45,19 +47,8 @@ AsyncSessionLocal = async_sessionmaker(
 # -------------------------
 
 
-async def get_db() -> AsyncSession:
-    """
-    FastAPI dependency that provides a DB session.
-
-    - One session per request
-    - Automatic rollback on error
-    - Explicit commit handled by service layer
-    """
-    async with AsyncSessionLocal() as session:
-        try:
-            yield session
-        except Exception:
-            await session.rollback()
-            raise
-        finally:
-            await session.close()
+async def get_db(request: Request):
+    tenant, pool = select_pool(request)
+    async with pool() as session:
+        await check_binding(session, tenant)
+        yield session

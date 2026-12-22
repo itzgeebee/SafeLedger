@@ -23,8 +23,8 @@ from app.services.reversal_services import ReversalService
 from app.services.transfer_service import TransferService
 
 
-async def funded_accounts(session):
-    sender, recipient, settlement, fees = [uuid4() for _ in range(4)]
+async def funded_accounts(session, ids=None):
+    sender, recipient, settlement, fees = ids or [uuid4() for _ in range(4)]
     for account_id, kind in [
         (sender, "USER"),
         (recipient, "USER"),
@@ -125,12 +125,16 @@ def test_reject_subcent_values(field, amount):
     [("production", True, False), ("development", False, False), ("test", True, True)],
 )
 async def test_simulation_requires_explicit_local_opt_in(
-    monkeypatch, env, enabled, visible
+    monkeypatch, env, enabled, visible, db_engine
 ):
     monkeypatch.setattr(settings, "ENV", env)
     monkeypatch.setattr(settings, "ENABLE_SIMULATION", enabled)
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    app = create_app()
+    app.state.tenants = {"default": async_sessionmaker(db_engine)}
     async with AsyncClient(
-        transport=ASGITransport(app=create_app()), base_url="http://test"
+        transport=ASGITransport(app=app), base_url="http://test"
     ) as client:
         response = await client.post("/api/v1/webhooks/simulate-pay-in", json={})
     assert response.status_code == (422 if visible else 404)

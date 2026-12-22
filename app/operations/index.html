@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SafeLedger · Operations</title>
+<link rel="stylesheet" href="/ops/console.css">
+<script defer src="/ops/console.js"></script>
+</head>
+<body>
+<header><div class="wrap bar"><div class="brand"><i></i>SafeLedger <span>Operations</span></div><div id="identity" hidden><b id="tenant"></b><button id="logout">Sign out</button></div></div></header>
+<main class="wrap">
+<form id="login" class="panel">
+<div class="eyebrow">Operator access</div><h1>Sign in</h1>
+<label>Tenant<input name="tenant" value="default" required maxlength="48" autocomplete="organization"></label>
+<label>Email<input type="email" name="email" required autocomplete="username"></label>
+<label>Password<input name="password" type="password" required autocomplete="current-password"></label>
+<button class="primary">Open dashboard →</button>
+</form>
+<p role="alert" id="error" hidden></p>
+<section id="dashboard" hidden>
+<div class="bar heading"><div><div class="eyebrow">Read only</div><h1>Ledger overview</h1></div><div><span id="updated"></span> <button id="refresh">↻ Refresh</button></div></div>
+<div id="metrics"></div>
+<div class="panel">
+<div class="bar tools"><nav aria-label="Activity"><button data-view="postings">Journal</button><button data-view="holds">Holds</button><button data-view="failures">Failed events</button></nav>
+<form id="search"><input name="q" type="search" placeholder="Exact reference or ID" aria-label="Exact reference or ID" maxlength="128"><button>Search</button><button type="button" id="clear" hidden>Clear</button></form></div>
+<p id="summary" aria-live="polite"></p>
+<div class="scroll"><table><thead id="columns"></thead><tbody id="rows"></tbody></table></div><p id="empty"></p>
+</div>
+</section>
+<dialog id="detail"><div class="bar"><h2 id="title"></h2><button id="close">Close</button></div><dl id="fields"></dl></dialog>
+</main>
+</body></html>
