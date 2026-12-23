@@ -23,10 +23,16 @@ logger = logging.getLogger(__name__)
 
 
 async def deliver_one(
-    sessions: async_sessionmaker, client: httpx.AsyncClient, url: str, secret: bytes
+    sessions: async_sessionmaker,
+    client: httpx.AsyncClient,
+    url: str,
+    secret: bytes,
+    *,
+    tenant: str = "default",
 ) -> bool:
     """Lease one row, release the lock before HTTP, fence stale completions."""
     async with sessions.begin() as db:
+        await check_binding(db, tenant)
         item = await db.scalar(
             select(OutboxEvent)
             .where(
@@ -86,7 +92,8 @@ async def deliver_one(
     else:
         values["next_attempt"] = func.now() + timedelta(seconds=5 * 2 ** (attempt - 1))
     async with sessions.begin() as db:
-        await db.execute(
+        await check_binding(db, tenant)
+        result = await db.execute(
             update(OutboxEvent)
             .where(
                 OutboxEvent.id == event_id,
@@ -97,14 +104,17 @@ async def deliver_one(
             )
             .values(**values)
         )
-    if error:
+    if result.rowcount == 0:
+        logger.debug("Ignored superseded delivery %s attempt %s", event_id, attempt)
+    elif error:
         logger.warning("Delivery %s attempt %s failed (%s)", event_id, attempt, error)
     return True
 
 
 async def main():
+    tenant = os.environ.get("OUTBOX_TENANT", "default")
     async with AsyncSessionLocal() as db:
-        await check_binding(db, os.environ.get("OUTBOX_TENANT", "default"))
+        await check_binding(db, tenant)
         await check_schema(db)
     url = os.environ["OUTBOX_URL"]
     secret = os.environ["OUTBOX_SECRET"].encode()
@@ -123,10 +133,12 @@ async def main():
         while True:
             if time.monotonic() - last >= 10:
                 async with AsyncSessionLocal.begin() as db:
-                    await check_binding(db, os.environ.get("OUTBOX_TENANT", "default"))
+                    await check_binding(db, tenant)
                     await heartbeat(db, "outbox")
                 last = time.monotonic()
-            if not await deliver_one(AsyncSessionLocal, client, url, secret):
+            if not await deliver_one(
+                AsyncSessionLocal, client, url, secret, tenant=tenant
+            ):
                 await asyncio.sleep(1)
 
 

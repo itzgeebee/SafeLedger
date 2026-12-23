@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Reject ambiguous migration heads and missing worker columns at readiness.
+- Mark future worker heartbeats unhealthy and check tenant bindings on both
+  sides of webhook delivery. Ignore superseded failure responses in warnings.
+- Validate retention before maintenance writes. Bound cleanup and hold expiry
+  so that busy rows and large backlogs allow reconciliation to proceed.
+
 ## 0.2.0 — 2026-12-22
 
 This release covers 28 issues across five milestones. The server and the
