@@ -64,7 +64,7 @@ function validateReceipt(path: string, data: Record<string,string>, body: object
   if (path.startsWith("holds/")) check(data.id.toLowerCase() === path.split("/")[1].toLowerCase())
   check(["reserved","released","expired","captured"].includes(data.status))
   const captured = minor(data.captured_amount)
-  check(captured <= total && minor(data.remaining_amount) === (data.status === "reserved" ? total-captured : 0n))
+  check((data.status === "captured" ? captured === total : captured < total) && minor(data.remaining_amount) === (data.status === "reserved" ? total-captured : 0n))
   if (path.endsWith("/capture")) check(["captured","reserved"].includes(data.status) && captured >= minor(terms.amount))
   if (path.endsWith("/release")) check(data.status === "released")
 }
@@ -102,7 +102,7 @@ export class Client {
         throw new LedgerError(category, s, response.headers.get("x-request-id"), code)
       }
       const value = await response.json()
-      if (method === "POST" || path === "transfers/receipt") {
+      if (method === "POST" || path === "transfers/receipt" || path.startsWith("holds/")) {
         try {
           validateReceipt(path,value,body ?? {})
         } catch {
@@ -132,6 +132,9 @@ export class Client {
   }
   reserve(payment: Payment & {expires_at?: string}, key: string) {
     return this.request<Hold>("holds","POST",{...payment, amount: money(payment.amount)},key)
+  }
+  hold(hold: string) {
+    return this.request<Hold>("holds/" + id(hold),"GET")
   }
   capture(hold: string, amount: string, key: string) {
     return this.request<Hold>("holds/" + id(hold) + "/capture","POST",{amount: money(amount)},key)

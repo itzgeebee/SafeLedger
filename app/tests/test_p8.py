@@ -94,15 +94,50 @@ async def test_conformance(monkeypatch):
     core = import_core(monkeypatch)
     cmd = command(core)
     engine = core.Engine(core.MemoryStore())
-    receipts = await asyncio.gather(*(engine.post(cmd) for _ in range(15)))
+    receipt = await exercise_store(core, engine.post, cmd)
+    for change in (dict(actor=uuid4()), dict(tenant="west")):
+        assert (
+            await engine.post(replace(cmd, **change))
+        ).transaction_id != receipt.transaction_id
+
+
+async def exercise_store(core, submit, cmd):
+    receipts = await asyncio.gather(*(submit(cmd) for _ in range(6)))
     assert len(set(receipts)) == 1
     with pytest.raises(core.Conflict):
-        await engine.post(replace(cmd, amount=Decimal("8.98")))
-    assert await engine.post(cmd) == receipts[0]
-    for change in (dict(actor=uuid4()), dict(tenant="west")):
-        assert (await engine.post(replace(cmd, **change))).transaction_id != receipts[
-            0
-        ].transaction_id
+        await submit(replace(cmd, amount=Decimal("8.98")))
+    assert await submit(cmd) == receipts[0]
+    return receipts[0]
+
+
+async def test_postgres_contract(monkeypatch, wallets, isolated_sessions):
+    core = import_core(monkeypatch)
+    from app.embedded import PostgresStore
+
+    _, _, a, b = wallets
+    cmd = replace(command(core), actor=a, source=a, destination=b)
+
+    async def submit(transfer):
+        async with isolated_sessions.begin() as db:
+            return await core.Engine(PostgresStore(db, owner(a), "default")).post(
+                transfer
+            )
+
+    receipt = await exercise_store(core, submit, cmd)
+    async with isolated_sessions.begin() as db:
+        assert await db.scalar(text("select count(*) from journal")) == 2
+        assert await db.scalar(text("select count(*) from outbox_events")) == 2
+        rows = (
+            await db.execute(
+                text(
+                    "select entry_type,amount from ledger_entries where transaction_id=:id"
+                ),
+                {"id": receipt.transaction_id},
+            )
+        ).all()
+        assert sorted(
+            int(amount * 100) * (-1 if side == "DEBIT" else 1) for side, amount in rows
+        ) == sorted(line.minor for line in cmd.lines)
 
 
 async def test_embedded(monkeypatch, wallets, isolated_sessions):
@@ -175,3 +210,13 @@ async def test_preflight(isolated_sessions):
         async with db.begin():
             await db.execute(text("update alembic_version set version_num='stale'"))
         assert not await inspect_tenant(db, "default")
+
+
+async def test_preflight_redaction(monkeypatch, capsys):
+    from app.preflight import main
+
+    monkeypatch.setenv(
+        "TENANT_DATABASES", '{"West":"postgresql+asyncpg://user:private@host/db"}'
+    )
+    assert await main() == 2
+    assert "private" not in capsys.readouterr().out

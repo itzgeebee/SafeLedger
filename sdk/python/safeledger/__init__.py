@@ -117,7 +117,7 @@ def _validate_receipt(data, path, terms):
     captured = Decimal(data["captured_amount"])
     total = Decimal(data["amount"])
     require(
-        captured <= total
+        (captured == total if status == "captured" else captured < total)
         and Decimal(data["remaining_amount"])
         == (total - captured if status == "reserved" else 0)
     )
@@ -186,7 +186,11 @@ class Client:
             data = response.json()
             if not isinstance(data, dict):
                 raise ValueError("Malformed receipt")
-            if method == "POST" or path == "transfers/receipt":
+            if (
+                method == "POST"
+                or path == "transfers/receipt"
+                or path.startswith("holds/")
+            ):
                 _validate_receipt(data, path, kwargs.get("json") or {})
             return data
         except ValueError as exc:
