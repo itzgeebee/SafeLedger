@@ -1,7 +1,9 @@
 import asyncio
+import json
 import os
 import socket
 import subprocess
+from pathlib import Path
 from uuid import uuid4
 
 import httpx
@@ -11,21 +13,10 @@ from sqlalchemy import text
 
 from app.tests.test_integrations import bearer, issue, signed, wallets  # noqa: F401
 
+vectors = json.loads(Path("contracts/scenario.json").read_text())
 
-@pytest.mark.parametrize(
-    "delta",
-    [
-        {"currency": "USD"},
-        {"amount": "11.00"},
-        {"fee_amount": "0.01"},
-        {"status": "FAILED"},
-        {"created_at": "yesterday"},
-        {"destination_account_id": str(uuid4())},
-        {"transaction_id": "not-a-uuid"},
-        {"amount": "10.000"},
-        {},
-    ],
-)
+
+@pytest.mark.parametrize("delta", [*vectors["badReceipts"], {}])
 async def test_uncertain_receipt(delta):
     a, b = str(uuid4()), str(uuid4())
     receipt = dict(
@@ -55,8 +46,17 @@ async def test_insufficient_funds_code(wallets):
         with pytest.raises(sdk.LedgerError) as e:
             await api.transfer(a, b, "101", "NGN", key="too-much")
         assert e.value.code == "INSUFFICIENT_FUNDS" and e.value.category == "funds"
-        with pytest.raises(ValueError):
-            await api.transfer(a, b, "1", "NGN", key=" padded ")
+        for key in vectors["badKeys"]:
+            with pytest.raises(ValueError):
+                await api.transfer(a, b, "1", "NGN", key=key)
+        for amount, currency, code in [
+            (vectors["aboveLimit"], "NGN", "INVALID_TERMS"),
+            ("1", vectors["wrongCurrency"], "CURRENCY_MISMATCH"),
+        ]:
+            with pytest.raises(sdk.LedgerError) as invalid:
+                await api.transfer(a, b, amount, currency, key=code)
+            assert invalid.value.code == code
+            assert invalid.value.request_id
 
 
 @pytest.mark.parametrize("age", [47, 49])

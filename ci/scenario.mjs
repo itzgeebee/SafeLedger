@@ -47,8 +47,11 @@ try {
 await assert.rejects(client.transfer({...payment,amount:"200"},"decline"),{code:"INSUFFICIENT_FUNDS",category:"funds"})
 
 assert.deepEqual(await client.receipt("order"), result)
-for (const change of [{currency:"USD"}, {created_at:"bad"}, {status:"FAILED"}, {amount:"10.001"},
-                      {fee_amount:"0"}, {transaction_id:"bad"}, {source_account_id:DST}]) {
+for (const key of scenario.badKeys)
+  await assert.rejects(client.transfer(payment,key),{category:"validation"})
+await assert.rejects(client.transfer({...terms,amount:scenario.aboveLimit},"limit"),{code:"INVALID_TERMS"})
+await assert.rejects(client.transfer({...terms,amount:"1",currency:scenario.wrongCurrency},"mixed"),{code:"CURRENCY_MISMATCH"})
+for (const change of scenario.badReceipts) {
   try {
     globalThis.fetch = async () => Response.json({...result,...change})
     await assert.rejects(client.transfer(payment,"order"),{category:"unknown_outcome"})
