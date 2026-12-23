@@ -32,7 +32,8 @@ await assert.rejects(client.transfer({...payment,currency:"INVALID"},"invalid"),
 await check(0)
 const hold = await client.reserve({...terms,amount:scenario.reserve},"reserve")
 await check(1)
-await client.capture(hold.id,scenario.capture,"part")
+const partial = await client.capture(hold.id,scenario.capture,"part")
+assert.deepEqual(await client.hold(hold.id),partial)
 await check(2)
 await client.release(hold.id)
 await check(3)
@@ -55,5 +56,14 @@ for (const change of scenario.badReceipts) {
   try {
     globalThis.fetch = async () => Response.json({...result,...change})
     await assert.rejects(client.transfer(payment,"order"),{category:"unknown_outcome"})
+  } finally { globalThis.fetch = send }
+}
+
+const released = await client.hold(hold.id)
+assert.equal(released.status, "released")
+for (const change of [{id:SRC}, {remaining_amount:"1.00"}, {status:"captured"}]) {
+  try {
+    globalThis.fetch = async () => Response.json({...released,...change})
+    await assert.rejects(client.hold(hold.id),{category:"unknown_outcome"})
   } finally { globalThis.fetch = send }
 }

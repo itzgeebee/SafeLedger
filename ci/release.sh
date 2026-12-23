@@ -22,7 +22,7 @@ for pass in first second; do
   (
     cd "$build/SafeLedger"
     for required in contracts/scenario.json ci/contract.py examples/merchant/merchant.ts sdk/typescript/package-lock.json alembic.ini app/db/reconcile.sql; do test -s "$required"; done
-    for src in . sdk/python; do
+    for src in . sdk/python engine; do
       "$builder" -m build --no-isolation --outdir "$build/dist" "$src"
     done
     "$builder" ci/normalize_sdist.py "$build/dist"/*.tar.gz
@@ -40,6 +40,8 @@ cd "$work"
 for type in whl tar.gz; do
   python -m venv "$work/env-$type"
   py="$work/env-$type/bin/python"
+  "$py" -m pip install --no-deps "$out"/safeledger_engine-*."$type"
+  "$py" -I -c 'from safeledger_engine import Engine, MemoryStore, Transfer'
   "$py" -m pip install -c "$src/requirements-runtime.txt" "$out"/safeledger_client-*."$type"
   "$py" -c 'from safeledger import Client, UnknownOutcome; assert hasattr(Client,"receipt")'
   "$py" -m pip install -c "$src/requirements-runtime.txt" "$out"/safeledger-*."$type"
@@ -48,6 +50,7 @@ for type in whl tar.gz; do
     "$py" - "$version" > "$type.json" <<'PY'
 import json,sys
 from importlib.metadata import version
+from app.embedded import PostgresStore
 from app.main import app
 from app.maintenance import SCAN
 from app.engine import post
@@ -61,13 +64,14 @@ cp whl.json "$out/openapi.json"
 (
   cd "$src"
   ENV=production SECRET_KEY="$(openssl rand -hex 32)" DATABASE_URL=postgresql+asyncpg://localhost/offline \
-    "$py" -c 'from app.main import app; import json; print(json.dumps(app.openapi(),sort_keys=True,indent=2))' > "$work/source.json"
+    "$py" -c 'from app.embedded import PostgresStore
+from app.main import app; import json; print(json.dumps(app.openapi(),sort_keys=True,indent=2))' > "$work/source.json"
 )
 cmp whl.json source.json
 mkdir consumer
 cd consumer
 npm install --offline --no-fund --no-audit --ignore-scripts "$out"/*.tgz
-node --input-type=module -e 'import {Client,money} from "safeledger-reference"; if (!Client.prototype.receipt || money("1.20") !== "1.20") process.exit(1)'
+node --input-type=module -e 'import {Client,money} from "safeledger-reference"; if (!Client.prototype.hold || !Client.prototype.receipt || money("1.20") !== "1.20") process.exit(1)'
 cd "$out"
 shasum -a 256 *.whl *.tar.gz *.tgz openapi.json > SHA256SUMS
 shasum -a 256 -c SHA256SUMS

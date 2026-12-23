@@ -1,0 +1,132 @@
+"""Peer transfers with two fractional digits. No service configuration or I/O on import."""
+
+import re
+from dataclasses import dataclass
+from decimal import Decimal
+from threading import Lock
+from typing import Protocol
+from uuid import UUID, uuid4
+
+
+class Conflict(Exception):
+    """This scoped key already identifies different terms."""
+
+
+class InvalidConfirmation(Exception):
+    """Reconcile the original key before attempting another posting."""
+
+
+def _minor(value: Decimal) -> int:
+    if not isinstance(value, Decimal) or not value.is_finite():
+        raise ValueError("Expected a finite Decimal")
+    if value < 0 or value >= 10**16 or value.as_tuple().exponent < -2:
+        raise ValueError("Expected nonnegative NUMERIC(18,2) money")
+    # Avoid rounding under the caller's decimal context.
+    if not value:
+        return 0
+    numerator, denominator = value.as_integer_ratio()
+    return numerator * 100 // denominator
+
+
+@dataclass(frozen=True, slots=True)
+class Line:
+    """Signed minor units. None denotes the configured fee account."""
+
+    account: UUID | None
+    minor: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Transfer:
+    tenant: str
+    actor: UUID
+    key: str
+    source: UUID
+    destination: UUID
+    currency: str
+    amount: Decimal
+    fee: Decimal = Decimal(0)
+    reference: str | None = None
+
+    def __post_init__(self) -> None:
+        for value, pattern in (
+            (self.tenant, r"[a-z][a-z0-9_-]{0,47}"),
+            (self.key, r"[ -~]{1,128}"),
+            (self.currency, r"[A-Z]{3}"),
+        ):
+            if (
+                not isinstance(value, str)
+                or not re.fullmatch(pattern, value)
+                or value != value.strip()
+            ):
+                raise ValueError("Invalid tenant, key or currency")
+        if (
+            not all(
+                isinstance(uid, UUID)
+                for uid in (self.actor, self.source, self.destination)
+            )
+            or self.source == self.destination
+        ):
+            raise ValueError("Expected UUIDs and distinct accounts")
+        if self.reference is not None and (
+            not isinstance(self.reference, str) or len(self.reference) > 128
+        ):
+            raise ValueError("Invalid reference")
+        amount, fee = _minor(self.amount), _minor(self.fee)
+        if not amount or amount + fee >= 10**18:
+            raise ValueError("Invalid principal or total debit")
+
+    @property
+    def lines(self) -> tuple[Line, ...]:
+        amount, fee = _minor(self.amount), _minor(self.fee)
+        lines = (Line(self.source, -amount - fee), Line(self.destination, amount))
+        return lines + (Line(None, fee),) if fee else lines
+
+
+@dataclass(frozen=True, slots=True)
+class Receipt:
+    transaction_id: UUID
+    transfer: Transfer
+
+
+class Store(Protocol):
+    async def post(self, transfer: Transfer) -> Receipt:
+        """Atomically post or return the existing receipt. Raise Conflict on changed terms."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class Engine:
+    store: Store
+
+    async def post(self, transfer: Transfer) -> Receipt:
+        if not isinstance(transfer, Transfer):
+            raise TypeError("Expected a Transfer")
+        result = await self.store.post(transfer)
+        if (
+            not isinstance(result, Receipt)
+            or not isinstance(result.transaction_id, UUID)
+            or result.transfer != transfer
+        ):
+            raise InvalidConfirmation("Invalid or mismatched posting")
+        return result
+
+
+class MemoryStore:
+    """Process-local replay simulator. No balance checks or durability."""
+
+    def __init__(self) -> None:
+        self._lock = Lock()
+        self._receipts: dict[tuple[str, UUID, str], Receipt] = {}
+
+    async def post(self, transfer: Transfer) -> Receipt:
+        scope = transfer.tenant, transfer.actor, transfer.key
+        with self._lock:
+            prior = self._receipts.get(scope)
+            if prior is not None:
+                if prior.transfer != transfer:
+                    raise Conflict("Key reused with different terms")
+                return prior
+            receipt = Receipt(uuid4(), transfer)
+            self._receipts[scope] = receipt
+            return receipt

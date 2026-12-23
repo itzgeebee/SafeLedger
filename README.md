@@ -13,6 +13,13 @@ merchant example backed by MySQL. Use synthetic funds for evaluation.
 See the [release notes](docs/releases/v0.3.0.md) and
 [production readiness tracker](https://github.com/itzgeebee/SafeLedger/issues/65).
 
+### Embedded transfer preview on this branch
+
+[Plan a transfer in Python](engine/README.md) with no server dependencies, or
+[post it alongside an order](docs/P8.md) in one PostgreSQL transaction.
+The unreleased preview includes a replay simulator, validated hold lookups
+in both SDKs and a read-only tenant preflight command.
+
 ### Integrate with the service
 
 See the [integration preview](docs/P6.md) for the TypeScript client, MySQL order example, recovery tests and internal PostgreSQL transaction prototype.
