@@ -7,31 +7,30 @@ PostgreSQL. Reserve funds, capture installments, post transfers with fees and
 reverse a posting without editing the original journal. Each tenant has its
 own database, credentials, event queue and reconciliation history.
 
-**[0.3.0rc1 integration preview](docs/P7.md)** adds peer transfer receipt
-lookup, stricter client validation and a TypeScript merchant example with
-MySQL. Use synthetic funds. The published server remains v0.2.1 and
-the public Python client remains 0.2.0. Install the candidate client from
-the checkout with `python -m pip install ./sdk/python`. Before live use, validate your recovery objectives, sustained workload,
-receiver integration, network controls and alert routing.
+**[SafeLedger v0.3.0](https://github.com/itzgeebee/SafeLedger/releases/tag/v0.3.0)**
+adds peer transfer receipt lookup, stricter client validation and a TypeScript
+merchant example backed by MySQL. Use synthetic funds for evaluation.
+See the [release notes](docs/releases/v0.3.0.md) and
+[production readiness tracker](https://github.com/itzgeebee/SafeLedger/issues/65).
 
 ### Integrate with the service
 
 See the [integration preview](docs/P6.md) for the TypeScript client, MySQL order example, recovery tests and internal PostgreSQL transaction prototype.
 
 Applications in any language can call the HTTP API. Download the
-[OpenAPI contract](https://github.com/itzgeebee/SafeLedger/releases/download/v0.2.1/openapi.json)
+[OpenAPI contract](https://github.com/itzgeebee/SafeLedger/releases/download/v0.3.0/openapi.json)
 or fetch `/openapi.json` from your deployment. Your application can keep its own
 database. SafeLedger itself requires PostgreSQL. The server distribution runs
 the service and the Python client calls it over HTTP. This release does not
 provide managed hosting or an in-process ledger engine.
 
-## Try the released v0.2.1 staging stack
+## Try the released v0.3.0 staging stack
 
 With Git, Docker Compose v2, Bash, OpenSSL and curl installed, run a disposable
 smoke test from the repository root.
 
 ```bash
-git clone --branch v0.2.1 https://github.com/itzgeebee/SafeLedger.git
+git clone --branch v0.3.0 https://github.com/itzgeebee/SafeLedger.git
 cd SafeLedger
 bash ci/stack.sh
 ```
@@ -70,8 +69,8 @@ See [event delivery](docs/PAYMENTS.md#deliver-events) for receiver requirements.
 
 ## Integrate a wallet
 
-Install the [Python SDK](sdk/python/README.md) with
-`python -m pip install safeledger-client==0.2.0`. Issue an [API key](docs/INTEGRATIONS.md)
+From the v0.3.0 checkout, install the [Python SDK](sdk/python/README.md)
+with `python -m pip install ./sdk/python`. The release also includes a wheel. Issue an [API key](docs/INTEGRATIONS.md)
 with `accounts:read` for this example. Keep credentials outside source control.
 
 ```python
@@ -90,7 +89,9 @@ asyncio.run(main())
 
 Use decimal strings or Decimal values with up to two fractional digits.
 Save the request terms and idempotency key before sending a transfer.
-After a timeout, retry the same operation with the same terms and key.
+After a timeout, use `await api.receipt(order_key)` with `transfers:read`
+to look up a peer transfer. Compare it with the saved order. Follow the
+[recovery procedure](docs/P7.md) before retrying with the original terms and key.
 Changing the terms returns HTTP 409. A new key can post a second payment.
 
 ## Project guide

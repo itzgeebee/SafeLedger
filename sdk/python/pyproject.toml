@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "safeledger-client"
-version = "0.3.0rc1"
+version = "0.3.0"
 description = "Async Python client for the SafeLedger wallet API"
 readme = "README.md"
 license = "MIT"
@@ -23,10 +23,10 @@ dependencies = ["httpx>=0.26,<1"]
 
 [project.urls]
 Homepage = "https://github.com/itzgeebee/SafeLedger"
-Documentation = "https://github.com/itzgeebee/SafeLedger/blob/main/docs/INTEGRATIONS.md"
-Source = "https://github.com/itzgeebee/SafeLedger/tree/main/sdk/python"
+Documentation = "https://github.com/itzgeebee/SafeLedger/blob/v0.3.0/docs/INTEGRATIONS.md"
+Source = "https://github.com/itzgeebee/SafeLedger/tree/v0.3.0/sdk/python"
 Issues = "https://github.com/itzgeebee/SafeLedger/issues"
-Changelog = "https://github.com/itzgeebee/SafeLedger/blob/main/CHANGELOG.md"
+Changelog = "https://github.com/itzgeebee/SafeLedger/blob/v0.3.0/CHANGELOG.md"
 
 [tool.setuptools]
 packages = ["safeledger"]
