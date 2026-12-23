@@ -1,10 +1,14 @@
-name: Publish verified SafeLedger client 0.2.0
-on: workflow_dispatch
+name: Publish verified SafeLedger client 0.3.0
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/publish-pypi.yml]
+  workflow_dispatch:
 permissions: {}
-concurrency: pypi-client-020
+concurrency: pypi-client-030
 jobs:
   publish:
-    if: github.repository == 'itzgeebee/SafeLedger' && github.ref == 'refs/heads/main'
+    if: github.repository == 'itzgeebee/SafeLedger' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.before == '9604e5036e2ac58d65554c8bd5b27e56c665e499')
     runs-on: ubuntu-latest
     timeout-minutes: 8
     environment: pypi
@@ -12,17 +16,19 @@ jobs:
       id-token: write
       contents: read
     steps:
-      - name: Retrieve the two reviewed distributions from v0.2.0
+      - name: Retrieve the two reviewed distributions from v0.3.0
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
+          test "$(gh api repos/itzgeebee/SafeLedger/git/ref/tags/v0.3.0 --jq .object.sha)" = "9604e5036e2ac58d65554c8bd5b27e56c665e499"
           mkdir dist
           cd dist
-          gh release download v0.2.0 --repo itzgeebee/SafeLedger \
-            --pattern safeledger_client-0.2.0-py3-none-any.whl \
-            --pattern safeledger_client-0.2.0.tar.gz
+          gh release download v0.3.0 --repo itzgeebee/SafeLedger \
+            --pattern safeledger_client-0.3.0-py3-none-any.whl \
+            --pattern safeledger_client-0.3.0.tar.gz
           sha256sum --check --strict <<'HASHES'
-          561af7fbfd91c1b46ac57ec9bdf0a5fb5d8fa77c506f3b2d7d3deca224d0533b  safeledger_client-0.2.0-py3-none-any.whl
-          b271c948cbf1b4a90f34bb6dbbf216b4815a31142c408efc987ad2f75b9164de  safeledger_client-0.2.0.tar.gz
+          3606a31e54d2a6a34d93e3e5f6823347e00da7987592e6df2755c215bdb4762a  safeledger_client-0.3.0-py3-none-any.whl
+          5a5c7b5675e777a74cc560e8cd6fa0b0a0a8dc6855ec6db6061ad860c2075e2f  safeledger_client-0.3.0.tar.gz
           HASHES
       - uses: pypa/gh-action-pypi-publish@release/v1
