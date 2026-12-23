@@ -7,8 +7,11 @@ PostgreSQL. Reserve funds, capture installments, post transfers with fees and
 reverse a posting without editing the original journal. Each tenant has its
 own database, credentials, event queue and reconciliation history.
 
-**[v0.2.1](CHANGELOG.md)** has been exercised in local staging with synthetic
-funds. Before live use, validate your recovery objectives, sustained workload,
+**[0.3.0rc1 integration preview](docs/P7.md)** adds peer transfer receipt
+lookup, stricter client validation and a TypeScript merchant example with
+MySQL. Use synthetic funds. The published server remains v0.2.1 and
+the public Python client remains 0.2.0. Install the candidate client from
+the checkout with `python -m pip install ./sdk/python`. Before live use, validate your recovery objectives, sustained workload,
 receiver integration, network controls and alert routing.
 
 ### Integrate with the service
@@ -22,7 +25,7 @@ database. SafeLedger itself requires PostgreSQL. The server distribution runs
 the service and the Python client calls it over HTTP. This release does not
 provide managed hosting or an in-process ledger engine.
 
-## Try the staging stack
+## Try the released v0.2.1 staging stack
 
 With Git, Docker Compose v2, Bash, OpenSSL and curl installed, run a disposable
 smoke test from the repository root.

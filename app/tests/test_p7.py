@@ -218,12 +218,14 @@ async def test_policy_after_commit_and_failed_audit(
     wallets, isolated_sessions, monkeypatch
 ):
     from decimal import Decimal
-    from app.engine import post
+
+    from fastapi import HTTPException
+
     from app.domain.exceptions import InvalidTransferError
+    from app.engine import post
     from app.schemas.transfer import TransferRequest
     from app.services.audit_service import AuditService
     from app.tests.test_payments import owner
-    from fastapi import HTTPException
 
     http, _, a, b = wallets
     payload = TransferRequest(
@@ -277,3 +279,124 @@ def test_readiness_measures_against_agreed_objectives():
     for bad in (3, True, None, -1, float("nan")):
         record["data_loss_seconds"]["observed"] = bad
         assert gaps(record) == ["data_loss_seconds"]
+
+
+async def test_competing_tenants_and_slow_receiver(isolated_sessions):
+    """Measure synthetic API and submit-to-receiver lag under independent delivery."""
+    import json
+    from time import perf_counter
+
+    from sqlalchemy import update
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from app.main import create_app
+    from app.models import TenantBinding, User
+    from app.outbox import deliver_one
+    from app.tests.conftest import migrated_database
+    from app.tests.test_posting_integrity import funded_accounts
+    from ci.recovery import percentiles
+
+    app = create_app()
+    ids = [uuid4() for _ in range(4)]
+    a, b = ids[:2]
+    async with migrated_database() as other:
+        pools = {
+            "default": isolated_sessions,
+            "west": async_sessionmaker(other, expire_on_commit=False),
+        }
+        app.state.tenants = pools
+
+        async def exercise(name, amount, delay):
+            sessions = pools[name]
+            async with sessions.begin() as db:
+                await db.execute(update(TenantBinding).values(name=name))
+                db.add(User(id=a, email="pilot@example.com", password_hash="disabled"))
+                await funded_accounts(db, ids=ids)
+            transport = httpx.ASGITransport(app=app, client=(uuid4().hex, 443))
+            async with httpx.AsyncClient(
+                base_url="https://test", transport=transport
+            ) as http:
+                token = (await issue(http, signed(a, tenant=name)))["secret"]
+            received = {}
+            expected = {}
+            latencies = []
+
+            async def handle(request):
+                event = json.loads(request.content)
+                await asyncio.sleep(delay)
+                if event["data"]["operation"] == "transfer":
+                    received[event["data"]["transaction_id"]] = perf_counter()
+                return httpx.Response(204)
+
+            async def drain():
+                async with httpx.AsyncClient(
+                    transport=httpx.MockTransport(handle)
+                ) as receiver:
+                    while len(received) < 20:
+                        if not await deliver_one(
+                            sessions, receiver, "https://test", b"test", tenant=name
+                        ):
+                            await asyncio.sleep(0.01)
+
+            async def send():
+                async with sdk.Client(
+                    "https://test", token, tenant=name, transport=transport
+                ) as client:
+                    for i in range(20):
+                        start = perf_counter()
+                        r = await client.transfer(a, b, amount, "NGN", key=f"order-{i}")
+                        latencies.append((perf_counter() - start) * 1000)
+                        expected[r["transaction_id"]] = start
+                    assert (await client.balance(a))["book_balance"] == 100 - 20 * int(
+                        amount
+                    )
+
+            async with asyncio.TaskGroup() as group:
+                group.create_task(send())
+                group.create_task(drain())
+            assert received.keys() == expected.keys()
+            lag = [(received[t] - expected[t]) * 1000 for t in received]
+            print(
+                name,
+                "API ms",
+                percentiles(latencies),
+                "submit through delivery ms",
+                percentiles(lag),
+            )
+            return set(expected)
+
+        async with asyncio.timeout(45):
+            first, second = await asyncio.gather(
+                exercise("default", "1", 0), exercise("west", "2", 0.05)
+            )
+        assert not first.intersection(second)
+
+
+@pytest.mark.parametrize(
+    "kind,code",
+    [
+        ("DuplicateTransactionError", "DUPLICATE_IN_FLIGHT"),
+        ("BalanceDriftError", "BALANCE_DRIFT"),
+        ("IdempotencyKeyConflictError", "IDEMPOTENCY_CONFLICT"),
+        ("CurrencyMismatchError", "CURRENCY_MISMATCH"),
+        ("HoldStateError", "HOLD_STATE_CONFLICT"),
+    ],
+)
+def test_distinct_error_codes(kind, code):
+    from app.api.v1.errors import map_transfer_exception
+    from app.domain import exceptions
+
+    exc = getattr(exceptions, kind)()
+    response = map_transfer_exception(exc)
+    assert response.headers["X-SafeLedger-Error"] == code
+    assert response.detail == exc.message
+
+
+async def test_lookup_requires_read_scope(wallets):
+    http, _, a, _ = wallets
+    key = await issue(http, signed(a), ["transfers:write"])
+    r = await http.get(
+        "/api/v1/transfers/receipt",
+        headers={**bearer(key["secret"]), "Idempotency-Key": "missing"},
+    )
+    assert r.status_code == 403 and r.headers["cache-control"] == "no-store"

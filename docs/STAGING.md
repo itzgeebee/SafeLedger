@@ -1,4 +1,6 @@
-# SafeLedger 0.2.1 staging runbook
+# SafeLedger staging runbook
+
+See [P7](P7.md) for the 0.2.1 to 0.3.0rc1 rollback rehearsal and evidence requirements.
 
 ## Starting a single tenant
 

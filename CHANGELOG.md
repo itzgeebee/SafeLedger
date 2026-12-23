@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.0rc1 — Unreleased
+
+- Added a scoped read-only peer transfer receipt lookup and stable payment
+  error codes in the `X-SafeLedger-Error` header. Existing detail bodies remain.
+- Shared peer-transfer posting and audit logic between HTTP and the internal
+  PostgreSQL adapter. The caller retains ownership of the outer transaction.
+- Added Python and TypeScript validation for complete transfer receipts,
+  fixed-point amounts and matching terms. Padded keys and previously accepted
+  loose numeric strings may now fail client validation.
+- Added shared payment fixtures, a MySQL merchant recovery example, tenant
+  contention checks and a release build that compares two fresh builds.
+- The PostgreSQL revision remains `ce104890ab17`. Consult the
+  [upgrade and recovery guide](docs/P7.md) before staging a candidate.
+
 ## 0.2.1 — 2026-12-23
 
 [Eight P5 fixes](https://github.com/itzgeebee/SafeLedger/pull/47) for the server.
