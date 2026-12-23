@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.domain.exceptions import (
+    HoldStateError,
     IdempotencyKeyConflictError,
     InvalidTransferError,
     TransactionNotFoundError,
@@ -126,7 +127,7 @@ class HoldService:
         if hold.status == target and not request:
             return HoldResponse.model_validate(hold)
         if hold.status != "reserved":
-            raise IdempotencyKeyConflictError("Hold has already been finalized")
+            raise HoldStateError("Hold has already been finalized")
         if capture:
             source, destination = await self._accounts(hold)
             remaining = hold.amount - hold.captured_amount
@@ -137,7 +138,7 @@ class HoldService:
                 source.id, hold.currency, remaining, exclude_hold=hold.id
             )
             if await self._expired(hold):
-                raise IdempotencyKeyConflictError("Hold expired")
+                raise HoldStateError("Hold expired")
             posting = Ledger.transfer(
                 source=source,
                 destination=destination,
@@ -159,7 +160,7 @@ class HoldService:
         else:
             await self.accounts.get_accounts_for_update([hold.source_account_id])
             if await self._expired(hold):
-                raise IdempotencyKeyConflictError("Hold expired")
+                raise HoldStateError("Hold expired")
             hold.status = "released"
         await self.session.flush()
         result = HoldResponse.model_validate(hold)

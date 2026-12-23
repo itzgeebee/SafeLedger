@@ -21,7 +21,14 @@ from app.services.idempotency_service import IdempotencyService
 
 
 class TransferService:
-    def __init__(self, session: AsyncSession, *, actor: CurrentUser):
+    def __init__(
+        self,
+        session: AsyncSession,
+        *,
+        actor: CurrentUser,
+        max_amount: Decimal | None = None,
+    ):
+        self.max_amount = max_amount
         self.actor = actor
         self.session = session
 
@@ -80,11 +87,11 @@ class TransferService:
         total_debit = payload.amount + payload.fee_amount
 
         # Validate transaction amount limits
-        settings = get_settings()
-        if total_debit > Decimal(settings.MAX_TRANSACTION_AMOUNT):
-            raise InvalidTransferError(
-                f"Transaction amount {total_debit} exceeds maximum allowed {settings.MAX_TRANSACTION_AMOUNT}"
-            )
+        limit = (
+            self.max_amount
+            if self.max_amount is not None
+            else Decimal(get_settings().MAX_TRANSACTION_AMOUNT)
+        )
 
         # Standardize transaction initiation. If a transaction is already active
         # (e.g. from middleware), we use a savepoint (nested) to allow safe rollbacks
@@ -101,9 +108,16 @@ class TransferService:
             )
 
             if existing and existing.response_body:
-                return TransferResponse.model_validate_json(
-                    existing.response_body
-                ), True
+                return (
+                    TransferResponse.model_validate_json(existing.response_body),
+                    True,
+                )
+
+            # A policy change must not invalidate an already committed receipt.
+            if total_debit > limit:
+                raise InvalidTransferError(
+                    f"Transaction amount {total_debit} exceeds maximum allowed {limit}"
+                )
 
             # Resolve destination / fee accounts (may query by type)
             source_id = payload.source_account_id
@@ -169,13 +183,18 @@ class TransferService:
                 # existing reservation: if response present, replay; otherwise another
                 # transaction is currently processing this key — treat as duplicate in-flight
                 if record.response_body:
-                    return TransferResponse.model_validate_json(
-                        record.response_body
-                    ), True
+                    return (
+                        TransferResponse.model_validate_json(record.response_body),
+                        True,
+                    )
                 record_metric("transfer.idempotency.duplicate_inflight", 1)
                 raise DuplicateTransactionError(
                     "Idempotency key already reserved by another in-flight transaction"
                 )
+
+            # A balance lookup in the wrong currency would look like an empty wallet.
+            source.ensure_currency(payload.currency)
+            destination.ensure_currency(payload.currency)
 
             # Balance check (reads are isolated by the FOR UPDATE lock)
             await self.balance_service.ensure_sufficient_funds(

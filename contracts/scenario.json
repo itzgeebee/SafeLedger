@@ -5,5 +5,13 @@
   "legs": [2, 2, 3, 3],
   "events": {"journal.posted": 4, "hold.reserved": 1, "hold.partially_captured": 1, "hold.released": 1},
   "valid": ["0", "0.00", "1.20", "9999999999999999.99"],
-  "invalid": ["1.001", "10000000000000000", "NaN", "Infinity", "1e2", "1_0", " 1", "-1", "1.2\n"]
+  "invalid": ["1.001", "10000000000000000", "NaN", "Infinity", "1e2", "1_0", " 1", "-1", "1.2\n"],
+  "badKeys": [" padded ", " ", "trailing "],
+  "wrongCurrency": "USD",
+  "aboveLimit": "10000001.00",
+  "badReceipts": [
+    {"currency":"USD"}, {"amount":"11.00"}, {"fee_amount":"0.01"}, {"status":"FAILED"},
+    {"created_at":"yesterday"}, {"destination_account_id":"11111111-1111-4111-8111-111111111111"},
+    {"transaction_id":"not-a-uuid"}, {"amount":"10.000"}
+  ]
 }

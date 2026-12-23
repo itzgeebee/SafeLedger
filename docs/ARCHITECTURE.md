@@ -20,6 +20,20 @@ configured pool map, defaulting to `default`. A database binding check guards
 against selecting the wrong tenant. The caller supplies no database URL.
 See [pool selection](../app/db/tenants.py) and [credential scopes](INTEGRATIONS.md).
 
+## Integration boundaries
+
+The API authenticates the owner, selects the tenant and passes its session,
+actor and amount limit to [the shared peer transfer operation](../app/engine.py).
+The operation checks tenant binding inside a savepoint, posts through the
+transfer service and records the audit entry before returning. The enclosing
+transaction controls durability. A committed receipt remains replayable when
+the limit is reduced. A new command must satisfy today's limit.
+
+The [TypeScript merchant](../examples/merchant/merchant.ts) uses an independent
+MySQL database. Its durable order key and webhook inbox allow recovery across
+separate commits. PostgreSQL remains the ledger database. See the
+[recovery contract](P7.md) for unknown outcomes and retention.
+
 ## What commits together
 
 1. The [transfer service](../app/services/transfer_service.py) scopes the

@@ -6,14 +6,14 @@ export type Payment = {
   amount: string
   reference?: string
 }
-export type Receipt = Payment & {transaction_id: string, fee_amount: string, status: string}
+export type Receipt = Payment & {transaction_id: string, fee_amount: string, status: "SUCCESS", created_at: string}
 export type Hold = Payment & {id: string, captured_amount: string, remaining_amount: string, status: string}
 export type Balance = {book_balance: string, held_balance: string, available_balance: string}
 export type Category = "authorization" | "validation" | "conflict" | "rate_limit" |
-  "unknown_outcome" | "transport" | "http"
+  "unknown_outcome" | "transport" | "http" | "funds"
 
 export class LedgerError extends Error {
-  constructor(readonly category: Category, readonly status?: number, readonly requestId?: string | null) {
+  constructor(readonly category: Category, readonly status?: number, readonly requestId?: string | null, readonly code?: string | null) {
     super("SafeLedger " + category)
   }
 }
@@ -28,6 +28,45 @@ function id(value: string) {
   if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value))
     throw new LedgerError("validation")
   return value
+}
+
+function minor(value: string): bigint {
+  const [units,fraction = ""] = money(value).split(".")
+  return BigInt(units + fraction.padEnd(2,"0"))
+}
+
+function validateReceipt(path: string, data: Record<string,string>, body: object) {
+  const terms = body as Record<string,string>
+  function check(condition: boolean) {
+    if (!condition) throw new Error("Invalid receipt")
+  }
+  for (const field of ["source_account_id","destination_account_id"]) {
+    check(typeof data[field] === "string")
+    id(data[field])
+    if (field in terms) check(data[field].toLowerCase() === terms[field].toLowerCase())
+  }
+  check(typeof data.currency === "string" && data.currency.length === 3)
+  if ("currency" in terms) check(data.currency === terms.currency)
+  check(typeof data.created_at === "string" && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(data.created_at)
+        && Number.isFinite(Date.parse(data.created_at)))
+  const total = minor(data.amount)
+  check(total > 0n)
+  if ("amount" in terms && !path.endsWith("/capture")) check(total === minor(terms.amount))
+  if (path === "transfers" || path === "transfers/receipt") {
+    check(typeof data.transaction_id === "string")
+    id(data.transaction_id)
+    check(data.status === "SUCCESS")
+    const fee = minor(data.fee_amount)
+    if ("fee_amount" in terms) check(fee === minor(terms.fee_amount))
+    return
+  }
+  id(data.id)
+  if (path.startsWith("holds/")) check(data.id.toLowerCase() === path.split("/")[1].toLowerCase())
+  check(["reserved","released","expired","captured"].includes(data.status))
+  const captured = minor(data.captured_amount)
+  check(captured <= total && minor(data.remaining_amount) === (data.status === "reserved" ? total-captured : 0n))
+  if (path.endsWith("/capture")) check(["captured","reserved"].includes(data.status) && captured >= minor(terms.amount))
+  if (path.endsWith("/release")) check(data.status === "released")
 }
 
 export class Client {
@@ -45,7 +84,7 @@ export class Client {
   }
 
   private async request<T>(path: string, method: "GET"|"POST", body?: object, key?: string): Promise<T> {
-    if (key !== undefined && (!key.trim() || key.trim() !== key))
+    if (key !== undefined && (!key.trim() || key.trim() !== key || !/^[ -~]{1,128}$/.test(key)))
       throw new LedgerError("validation")
     const headers = {...this.#headers, "Content-Type":"application/json",
       ...(key ? {"Idempotency-Key":key} : {})}
@@ -56,14 +95,20 @@ export class Client {
       })
       if (!response.ok) {
         const s = response.status
-        const category = s === 401 || s === 403 ? "authorization" :
+        const code = response.headers.get("x-safeledger-error")
+        const category = code === "INSUFFICIENT_FUNDS" ? "funds" : s === 401 || s === 403 ? "authorization" :
           s === 409 ? "conflict" : s === 400 || s === 422 ? "validation" :
           s === 429 ? "rate_limit" : s === 408 || s >= 500 ? "unknown_outcome" : "http"
-        throw new LedgerError(category, s, response.headers.get("x-request-id"))
+        throw new LedgerError(category, s, response.headers.get("x-request-id"), code)
       }
       const value = await response.json()
-      if (method === "POST" && (!value[path === "transfers" ? "transaction_id" : "id"] ||
-          typeof value.amount !== "string")) throw new Error("Incomplete receipt")
+      if (method === "POST" || path === "transfers/receipt") {
+        try {
+          validateReceipt(path,value,body ?? {})
+        } catch {
+          throw new LedgerError("unknown_outcome",response.status,response.headers.get("x-request-id"))
+        }
+      }
       for (const field of ["amount","fee_amount","captured_amount","remaining_amount",
                            "balance","book_balance","available_balance","held_balance"]) {
         if (field in value && typeof value[field] !== "string") throw new Error("Invalid monetary response")
@@ -78,6 +123,9 @@ export class Client {
   transfer(payment: Payment & {fee_amount?: string}, key: string) {
     return this.request<Receipt>("transfers","POST",
       {...payment, amount: money(payment.amount), fee_amount: money(payment.fee_amount ?? "0.00")}, key)
+  }
+  receipt(key: string) {
+    return this.request<Receipt>("transfers/receipt","GET",undefined,key)
   }
   balance(account: string) {
     return this.request<Balance>("accounts/" + id(account) + "/balance","GET")

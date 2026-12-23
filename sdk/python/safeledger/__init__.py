@@ -28,6 +28,9 @@ class LedgerError(Exception):
             self.status,
             "unknown_outcome" if self.status >= 500 or self.status == 408 else "http",
         )
+        self.code = response.headers.get("x-safeledger-error")
+        if self.code == "INSUFFICIENT_FUNDS":
+            self.category = "funds"
         self.request_id = response.headers.get("x-request-id")
         try:
             self.detail = response.json()["detail"]
@@ -54,6 +57,78 @@ def _money(value: Decimal | str) -> str:
             "Expected a finite monetary amount with at most two decimal places"
         )
     return format(amount, "f")
+
+
+def _key(value):
+    if (
+        not isinstance(value, str)
+        or not value
+        or value.strip() != value
+        or len(value) > 128
+        or not value.isascii()
+        or not value.isprintable()
+    ):
+        raise ValueError("Invalid idempotency key")
+    return value
+
+
+def _validate_receipt(data, path, terms):
+    def require(ok):
+        if not ok:
+            raise ValueError("Malformed or mismatched receipt")
+
+    transfer = path in ("transfers", "transfers/receipt")
+    for field in (
+        "source_account_id",
+        "destination_account_id",
+        "transaction_id" if transfer else "id",
+    ):
+        require(
+            isinstance(data.get(field), str) and str(UUID(data[field])) == data[field]
+        )
+        if field in terms:
+            require(data[field] == terms[field])
+    require(
+        isinstance(data.get("created_at"), str)
+        and datetime.fromisoformat(data["created_at"]).tzinfo is not None
+    )
+    require(
+        isinstance(data.get("currency"), str)
+        and data["currency"] == terms.get("currency", data["currency"])
+        and len(data["currency"]) == 3
+    )
+    for name in (
+        ("amount", "fee_amount")
+        if transfer
+        else ("amount", "captured_amount", "remaining_amount")
+    ):
+        require(isinstance(data.get(name), str))
+        value = Decimal(_money(data[name]))
+        if name in terms and not path.endswith("/capture"):
+            require(value == Decimal(terms[name]))
+    require(Decimal(data["amount"]) > 0)
+    if transfer:
+        require(data.get("status") == "SUCCESS")
+        return
+    status = data.get("status")
+    require(status in ("reserved", "released", "captured", "expired"))
+    if path.startswith("holds/"):
+        require(data["id"] == path.split("/")[1])
+    captured = Decimal(data["captured_amount"])
+    total = Decimal(data["amount"])
+    require(
+        captured <= total
+        and Decimal(data["remaining_amount"])
+        == (total - captured if status == "reserved" else 0)
+    )
+    if path.endswith("/capture"):
+        require(
+            status in ("reserved", "captured")
+            and captured > 0
+            and captured >= Decimal(terms.get("amount", "0"))
+        )
+    elif path.endswith("/release"):
+        require(status == "released")
 
 
 class Client:
@@ -94,6 +169,8 @@ class Client:
         await self._http.aclose()
 
     async def _request(self, method: str, path: str, **kwargs) -> dict:
+        if "Idempotency-Key" in kwargs.get("headers", {}):
+            _key(kwargs["headers"]["Idempotency-Key"])
         try:
             response = await self._http.request(method, path, **kwargs)
         except httpx.TransportError as exc:
@@ -109,10 +186,8 @@ class Client:
             data = response.json()
             if not isinstance(data, dict):
                 raise ValueError("Malformed receipt")
-            if method == "POST":
-                required = "transaction_id" if path == "transfers" else "id"
-                if not data.get(required) or not isinstance(data.get("amount"), str):
-                    raise ValueError("Missing receipt information")
+            if method == "POST" or path == "transfers/receipt":
+                _validate_receipt(data, path, kwargs.get("json") or {})
             return data
         except ValueError as exc:
             if method == "GET":
@@ -120,6 +195,14 @@ class Client:
             raise UnknownOutcome(
                 "Unreadable write receipt", request=response.request
             ) from exc
+
+    async def receipt(self, key: str) -> dict:
+        result = await self._request(
+            "GET", "transfers/receipt", headers={"Idempotency-Key": _key(key)}
+        )
+        for field in ("amount", "fee_amount"):
+            result[field] = Decimal(result[field])
+        return result
 
     async def balance(self, account_id: UUID | str) -> dict:
         result = await self._request("GET", f"accounts/{UUID(str(account_id))}/balance")

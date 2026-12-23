@@ -127,3 +127,7 @@ class RateLimitExceededError(SafeLedgerError):
 class DatabaseError(SafeLedgerError):
     code = "DATABASE_ERROR"
     message = "Database operation failed"
+
+
+class HoldStateError(IdempotencyKeyConflictError):
+    """The requested transition is no longer available."""

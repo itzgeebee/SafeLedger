@@ -13,7 +13,7 @@ from sqlalchemy.dialects.postgresql import UUID
 
 from app.models import Base
 
-# Default expiration time for idempotency keys (48 hours)
+# Legacy review timestamp. The key remains reserved for the lifetime of the posting.
 IDEMPOTENCY_KEY_TTL_HOURS = 48
 
 
@@ -30,7 +30,7 @@ class IdempotencyKey(Base):
 
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
-    # Expiration time for automatic cleanup
+    # Never delete or reclaim a key when this timestamp passes.
     expires_at = Column(
         DateTime(timezone=True),
         server_default=func.now()

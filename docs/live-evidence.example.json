@@ -1,0 +1,61 @@
+{
+  "customer_workload": {
+    "reviewer": "",
+    "evidence": "",
+    "passed": false
+  },
+  "failover": {
+    "reviewer": "",
+    "evidence": "",
+    "passed": false
+  },
+  "point_in_time_restore": {
+    "reviewer": "",
+    "evidence": "",
+    "passed": false
+  },
+  "incident_response": {
+    "reviewer": "",
+    "evidence": "",
+    "passed": false
+  },
+  "alert_delivery": {
+    "reviewer": "",
+    "evidence": "",
+    "passed": false
+  },
+  "independent_review": {
+    "reviewer": "",
+    "evidence": "",
+    "passed": false
+  },
+  "tenant_contention": {
+    "reviewer": "",
+    "evidence": "",
+    "passed": false
+  },
+  "api_p99_ms": {
+    "reviewer": "",
+    "evidence": "",
+    "maximum": null,
+    "observed": null
+  },
+  "webhook_p99_ms": {
+    "reviewer": "",
+    "evidence": "",
+    "maximum": null,
+    "observed": null
+  },
+  "recovery_seconds": {
+    "reviewer": "",
+    "evidence": "",
+    "maximum": null,
+    "observed": null
+  },
+  "data_loss_seconds": {
+    "reviewer": "",
+    "evidence": "",
+    "maximum": null,
+    "observed": null
+  }
+}

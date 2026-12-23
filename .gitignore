@@ -214,3 +214,5 @@ alembic/versions/*.pyc
 .github/copilot-instructions.md
 
 sdk/typescript/node_modules/
+
+examples/merchant/node_modules/
