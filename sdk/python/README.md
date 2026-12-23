@@ -6,12 +6,15 @@ Import it as `safeledger`. The server is distributed separately.
 
 ## Install
 
-The 0.3.0rc1 candidate adds stricter decimal validation and error categories. These changes are unreleased. Peer transfers expose receipt(key) for scoped read-only recovery. Treat unknown outcomes as pending and retain the original key and terms. See the [integration guide](https://github.com/itzgeebee/SafeLedger/blob/main/docs/P6.md) for recovery behavior.
+Version 0.3.0 adds stricter decimal validation and error categories. Use
+`await client.receipt(order_key)` with `transfers:read` for scoped peer transfer
+lookup. Treat unknown outcomes as pending and retain the original key and
+terms. See the [recovery guide](https://github.com/itzgeebee/SafeLedger/blob/v0.3.0/docs/P7.md).
 
-Download the client wheel from [GitHub Releases](https://github.com/itzgeebee/SafeLedger/releases/tag/v0.2.0)
-and run `python -m pip install ./safeledger_client-0.2.0-py3-none-any.whl`.
+Download the client wheel from [GitHub Releases](https://github.com/itzgeebee/SafeLedger/releases/tag/v0.3.0)
+and run `python -m pip install ./safeledger_client-0.3.0-py3-none-any.whl`.
 Alternatively, from the repository root, run `python -m pip install ./sdk/python` with
-Python 3.11 or newer. Configure a [scoped API key](https://github.com/itzgeebee/SafeLedger/blob/v0.2.0/docs/INTEGRATIONS.md).
+Python 3.11 or newer. Configure a [scoped API key](https://github.com/itzgeebee/SafeLedger/blob/v0.3.0/docs/INTEGRATIONS.md).
 Grant `accounts:read` and `transfers:read`.
 
 ## Read a wallet

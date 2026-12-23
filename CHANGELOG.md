@@ -1,6 +1,14 @@
 # Changelog
 
-## 0.3.0rc1 — Unreleased
+## 0.3.0 — 2026-12-23
+
+[Developer integration release](docs/releases/v0.3.0.md) covering
+[P6](https://github.com/itzgeebee/SafeLedger/pull/57) and
+[P7](https://github.com/itzgeebee/SafeLedger/pull/66).
+GitHub assets include the server, Python client, private TypeScript reference
+package, deployment source and OpenAPI schema.
+
+### Integration changes
 
 - Added a scoped read-only peer transfer receipt lookup and stable payment
   error codes in the `X-SafeLedger-Error` header. Existing detail bodies remain.
@@ -11,8 +19,19 @@
   loose numeric strings may now fail client validation.
 - Added shared payment fixtures, a MySQL merchant recovery example, tenant
   contention checks and a release build that compares two fresh builds.
+- A transfer now checks the locked wallet currencies before calculating
+  available funds. A mismatched currency returns `CURRENCY_MISMATCH`.
+- A reduced transfer limit applies to new commands. Committed requests
+  retain their original receipt. The 48-hour key timestamp does not permit reuse.
+
+### Upgrade notes
+
 - The PostgreSQL revision remains `ce104890ab17`. Consult the
-  [upgrade and recovery guide](docs/P7.md) before staging a candidate.
+  [upgrade and recovery guide](docs/P7.md) before upgrading from v0.2.1.
+- Use the v0.3.0 client wheel for the new receipt method. The existing
+  v0.2.0 SDK supports the earlier wallet operations.
+- [Production readiness](https://github.com/itzgeebee/SafeLedger/issues/65)
+  remains open. Use synthetic funds for evaluation.
 
 ## 0.2.1 — 2026-12-23
 
