@@ -192,6 +192,10 @@ class TransferService:
                     "Idempotency key already reserved by another in-flight transaction"
                 )
 
+            # A balance lookup in the wrong currency would look like an empty wallet.
+            source.ensure_currency(payload.currency)
+            destination.ensure_currency(payload.currency)
+
             # Balance check (reads are isolated by the FOR UPDATE lock)
             await self.balance_service.ensure_sufficient_funds(
                 account_id=source.id,
