@@ -37,3 +37,11 @@ await check(2)
 await client.release(hold.id)
 await check(3)
 console.log(result.transaction_id)
+
+globalThis.fetch = async () => Response.json({transaction_id:result.transaction_id,amount:"10.00"})
+try {
+  await assert.rejects(client.transfer(payment,"order"),{category:"unknown_outcome"})
+} finally {
+  globalThis.fetch = send
+}
+await assert.rejects(client.transfer({...payment,amount:"200"},"decline"),{code:"INSUFFICIENT_FUNDS",category:"funds"})
