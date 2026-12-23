@@ -6,6 +6,8 @@ Import it as `safeledger`. The server is distributed separately.
 
 ## Install
 
+The development build adds stricter decimal validation and error categories. These changes are unreleased. See the [integration guide](https://github.com/itzgeebee/SafeLedger/blob/main/docs/P6.md) for recovery behavior.
+
 Download the client wheel from [GitHub Releases](https://github.com/itzgeebee/SafeLedger/releases/tag/v0.2.0)
 and run `python -m pip install ./safeledger_client-0.2.0-py3-none-any.whl`.
 Alternatively, from the repository root, run `python -m pip install ./sdk/python` with

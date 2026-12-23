@@ -212,3 +212,5 @@ alembic/versions/*.pyc
 
 .ai
 .github/copilot-instructions.md
+
+sdk/typescript/node_modules/

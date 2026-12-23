@@ -13,6 +13,8 @@ receiver integration, network controls and alert routing.
 
 ### Integrate with the service
 
+See the [integration preview](docs/P6.md) for the TypeScript client, MySQL order example, recovery tests and internal PostgreSQL transaction prototype.
+
 Applications in any language can call the HTTP API. Download the
 [OpenAPI contract](https://github.com/itzgeebee/SafeLedger/releases/download/v0.2.1/openapi.json)
 or fetch `/openapi.json` from your deployment. Your application can keep its own

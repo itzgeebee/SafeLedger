@@ -1,0 +1,9 @@
+{
+  "currency": "NGN", "opening": "100.00", "amount": "10.00", "fee": "1.00",
+  "reserve": "30.00", "capture": "5.00",
+  "available": ["89.00", "59.00", "59.00", "84.00", "95.00"],
+  "legs": [2, 2, 3, 3],
+  "events": {"journal.posted": 4, "hold.reserved": 1, "hold.partially_captured": 1, "hold.released": 1},
+  "valid": ["0", "0.00", "1.20", "9999999999999999.99"],
+  "invalid": ["1.001", "10000000000000000", "NaN", "Infinity", "1e2", "1_0", " 1", "-1", "1.2\n"]
+}

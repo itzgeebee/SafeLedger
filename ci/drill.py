@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+from pathlib import Path
 import subprocess
 import tempfile
 from statistics import median, quantiles
@@ -75,8 +76,10 @@ async def exercise():
         for n in [100, 10000, 100000]:
             account = uuid4()
             await db.execute(
-                text("""INSERT INTO ledger_entries(id,transaction_id,account_id,amount,entry_type,currency,created_at)
-            SELECT gen_random_uuid(),gen_random_uuid(),:a,1,CASE WHEN i%2=0 THEN 'CREDIT' ELSE 'DEBIT' END,'NGN',now() FROM generate_series(1,:n) i"""),
+                text(
+                    """INSERT INTO ledger_entries(id,transaction_id,account_id,amount,entry_type,currency,created_at)
+            SELECT gen_random_uuid(),gen_random_uuid(),:a,1,CASE WHEN i%2=0 THEN 'CREDIT' ELSE 'DEBIT' END,'NGN',now() FROM generate_series(1,:n) i"""
+                ),
                 dict(a=account, n=n),
             )
             await db.execute(text("ANALYZE ledger_entries"))
@@ -87,10 +90,14 @@ async def exercise():
                 await service.snapshot(account, "NGN")
                 samples.append(1000 * (perf_counter() - start))
             print(n, "entries, median ms", round(median(samples), 2))
+    if seconds := os.getenv("P6_SECONDS"):
+        from ci.recovery import exercise as recovery
+
+        await recovery(sessions, src, dst, int(seconds))
     await engine.dispose()
 
 
-def snapshot(name):
+def snapshot(name, prefix=()):
     result = {}
     for table in (
         "tenant_binding",
@@ -105,14 +112,18 @@ def snapshot(name):
     ):
         result[table] = subprocess.check_output(
             [
+                *prefix,
                 "psql",
-                "-XAt",
+                "-U",
+                os.environ["PGUSER"],
+                "-qXAt",
                 "-v",
                 "ON_ERROR_STOP=1",
                 "-d",
                 name,
                 "-c",
-                f"SELECT to_jsonb(t) FROM {table} t ORDER BY 1",
+                f"""SET TIME ZONE 'UTC'; SELECT to_jsonb(t)::text FROM {table} t
+                    ORDER BY to_jsonb(t)::text COLLATE "C" """,
             ]
         )
         assert result[table].strip(), table
@@ -156,6 +167,48 @@ def main():
                 stdout=archive,
                 check=True,
             )
+            if clean := os.getenv("P6_EMPTY_POSTGRES"):
+                remote = ["docker", "exec", "-i", clean]
+                command(*remote, "createdb", "-U", url.username, target)
+                archive.seek(0)
+                started = perf_counter()
+                subprocess.run(
+                    [
+                        *remote,
+                        "pg_restore",
+                        "-U",
+                        url.username,
+                        "-e",
+                        "-1",
+                        "-d",
+                        target,
+                    ],
+                    stdin=archive,
+                    check=True,
+                )
+                before, after = snapshot(source), snapshot(target, remote)
+                for table, data in before.items():
+                    assert data == after[table], f"Restore mismatch in {table}"
+                assert not subprocess.check_output(
+                    [
+                        *remote,
+                        "psql",
+                        "-U",
+                        url.username,
+                        "-qXAt",
+                        "-v",
+                        "ON_ERROR_STOP=1",
+                        "-d",
+                        target,
+                    ],
+                    input=Path("app/db/reconcile.sql").read_bytes(),
+                ).strip()
+                print(
+                    "Clean cluster restore verified in",
+                    round(perf_counter() - started, 3),
+                    "seconds",
+                )
+                command(*remote, "dropdb", "-U", url.username, target)
             archive.seek(0)
             start = perf_counter()
             subprocess.run(
@@ -176,7 +229,7 @@ def main():
             assert not subprocess.check_output(
                 [
                     "psql",
-                    "-XAt",
+                    "-qXAt",
                     "-v",
                     "ON_ERROR_STOP=1",
                     "-d",

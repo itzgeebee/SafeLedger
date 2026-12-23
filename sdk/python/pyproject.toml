@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "safeledger-client"
-version = "0.2.0"
+version = "0.3.0.dev0"
 description = "Async Python client for the SafeLedger wallet API"
 readme = "README.md"
 license = "MIT"
