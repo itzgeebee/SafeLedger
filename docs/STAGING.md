@@ -1,4 +1,4 @@
-# SafeLedger 0.2.0 staging runbook
+# SafeLedger 0.2.1 staging runbook
 
 ## Starting a single tenant
 

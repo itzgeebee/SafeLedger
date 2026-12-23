@@ -1,12 +1,25 @@
 # Changelog
 
-## Unreleased
+## 0.2.1 — 2026-12-23
+
+[Eight P5 fixes](https://github.com/itzgeebee/SafeLedger/pull/47) for the server.
+The PostgreSQL schema stays at `ce104890ab17`. The
+[Python client](https://pypi.org/project/safeledger-client/0.2.0/) stays at 0.2.0.
+
+### Fixed
 
 - Reject ambiguous migration heads and missing worker columns at readiness.
 - Mark future worker heartbeats unhealthy and check tenant bindings on both
   sides of webhook delivery. Ignore superseded failure responses in warnings.
 - Validate retention before maintenance writes. Bound cleanup and hold expiry
   so that busy rows and large backlogs allow reconciliation to proceed.
+
+### Deployment
+
+Back up each tenant database, run Alembic to head and restart the API and
+both workers together. Check readiness, heartbeats and the outstanding queue.
+See the [validation report](docs/releases/v0.2.1.md) for the failure drills,
+artifact guide and limits of the staging evidence.
 
 ## 0.2.0 — 2026-12-22
 

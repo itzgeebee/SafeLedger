@@ -7,9 +7,18 @@ PostgreSQL. Reserve funds, capture installments, post transfers with fees and
 reverse a posting without editing the original journal. Each tenant has its
 own database, credentials, event queue and reconciliation history.
 
-**[v0.2.0](CHANGELOG.md)** has been exercised in local staging with synthetic
+**[v0.2.1](CHANGELOG.md)** has been exercised in local staging with synthetic
 funds. Before live use, validate your recovery objectives, sustained workload,
 receiver integration, network controls and alert routing.
+
+### Integrate with the service
+
+Applications in any language can call the HTTP API. Download the
+[OpenAPI contract](https://github.com/itzgeebee/SafeLedger/releases/download/v0.2.1/openapi.json)
+or fetch `/openapi.json` from your deployment. Your application can keep its own
+database. SafeLedger itself requires PostgreSQL. The server distribution runs
+the service and the Python client calls it over HTTP. This release does not
+provide managed hosting or an in-process ledger engine.
 
 ## Try the staging stack
 
@@ -17,7 +26,7 @@ With Git, Docker Compose v2, Bash, OpenSSL and curl installed, run a disposable
 smoke test from the repository root.
 
 ```bash
-git clone --branch v0.2.0 https://github.com/itzgeebee/SafeLedger.git
+git clone --branch v0.2.1 https://github.com/itzgeebee/SafeLedger.git
 cd SafeLedger
 bash ci/stack.sh
 ```
@@ -57,7 +66,7 @@ See [event delivery](docs/PAYMENTS.md#deliver-events) for receiver requirements.
 ## Integrate a wallet
 
 Install the [Python SDK](sdk/python/README.md) with
-`python -m pip install ./sdk/python`. Issue an [API key](docs/INTEGRATIONS.md)
+`python -m pip install safeledger-client==0.2.0`. Issue an [API key](docs/INTEGRATIONS.md)
 with `accounts:read` for this example. Keep credentials outside source control.
 
 ```python
