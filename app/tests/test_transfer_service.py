@@ -140,6 +140,8 @@ class TestTransferServiceExecute:
             mock_session, actor=CurrentUser(user_id="operator", scopes=["admin"])
         )
 
+        # The transfer limit applies to new payments, after receipt lookup.
+        service.idempotency_service.check_or_fail = AsyncMock(return_value=None)
         with patch("app.services.transfer_service.get_settings") as mock_settings:
             mock_settings.return_value.MAX_TRANSACTION_AMOUNT = 50
             with pytest.raises(InvalidTransferError) as exc:
