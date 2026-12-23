@@ -1,4 +1,7 @@
 import asyncio
+import os
+import socket
+import subprocess
 import json
 from collections import Counter
 from decimal import Decimal
@@ -172,13 +175,9 @@ def test_latency_report():
     assert percentiles(range(1, 101)) == {"p50": 50, "p95": 95, "p99": 99}
 
 
-import os
-import socket
-import subprocess
-
-
 @pytest.mark.skipif(not os.getenv("P6_MYSQL_PORT"), reason="Requires disposable MySQL")
-async def test_order_recovery(wallets, isolated_sessions):
+@pytest.mark.parametrize("early", [False, True])
+async def test_order_recovery(wallets, isolated_sessions, early):
     import pymysql
     from examples.orders import Orders
 
@@ -186,7 +185,7 @@ async def test_order_recovery(wallets, isolated_sessions):
 
     http, transport, a, b = wallets
     token = (await issue(http, signed(a)))["secret"]
-    conn = pymysql.connect(
+    connection = dict(
         host="127.0.0.1",
         port=int(os.environ["P6_MYSQL_PORT"]),
         user="p6",
@@ -194,16 +193,19 @@ async def test_order_recovery(wallets, isolated_sessions):
         database="orders",
         autocommit=True,
     )
-    with conn, conn.cursor() as cursor:
+    with pymysql.connect(**connection) as conn:
         store = Orders(conn)
         order = store.create(str(a), str(b), "10.00", "NGN")
         async with sdk.Client("https://test", token, transport=transport) as api:
             first = await store.send(api, order)
             # Process stops before recording the response.
-            store = Orders(conn)
+    with pymysql.connect(**connection) as conn, conn.cursor() as cursor:
+        store = Orders(conn)
+        async with sdk.Client("https://test", token, transport=transport) as api:
             retry = await store.send(api, order)
             assert first == retry
-            store.attach(order, retry["transaction_id"])
+            if not early:
+                store.attach(order, retry["transaction_id"])
         deliveries = []
 
         def receive(request):
@@ -216,10 +218,12 @@ async def test_order_recovery(wallets, isolated_sessions):
             ):
                 pass
         assert len(deliveries) == 2
-        assert (
-            sum(store.receive(r.content, r.headers, b"secret") for r in deliveries * 2)
-            == 1
-        )
+        assert sum(
+            store.receive(r.content, r.headers, b"secret") for r in deliveries * 2
+        ) == (0 if early else 1)
+        if early:
+            assert store.attach(order, retry["transaction_id"])
+            assert not store.attach(order, retry["transaction_id"])
         cursor.execute("select state from orders where id=%s", (order,))
         assert cursor.fetchone() == ("paid",)
         with pytest.raises(ValueError):
@@ -271,3 +275,57 @@ async def test_packaged_node(wallets, isolated_sessions, tmp_path):
         finally:
             server.should_exit = True
             await task
+
+
+@pytest.mark.parametrize(
+    "status,expected",
+    [
+        (401, "authorization"),
+        (403, "authorization"),
+        (422, "validation"),
+        (409, "conflict"),
+        (503, "unknown_outcome"),
+    ],
+)
+def test_error_categories(status, expected):
+    assert sdk.LedgerError(httpx.Response(status)).category == expected
+
+
+async def test_host_and_http_share_receipt(wallets, isolated_sessions):
+    from app.engine import post
+
+    http, transport, a, b = wallets
+    token = (await issue(http, signed(a)))["secret"]
+    payload = TransferRequest(
+        source_account_id=a,
+        destination_account_id=b,
+        amount=case["amount"],
+        fee_amount=case["fee"],
+        currency=case["currency"],
+    )
+    async with isolated_sessions.begin() as db:
+        direct = await post(db, owner(a), payload, "shared")
+    async with sdk.Client("https://test", token, transport=transport) as api:
+        replay = await api.transfer(
+            a, b, case["amount"], case["currency"], fee=case["fee"], key="shared"
+        )
+        assert replay["transaction_id"] == str(direct.transaction_id)
+        assert (
+            replay["amount"] == direct.amount
+            and replay["fee_amount"] == direct.fee_amount
+        )
+        assert (await api.balance(a))["available_balance"] == Decimal(
+            case["available"][0]
+        )
+    async with isolated_sessions() as db:
+        for table, count in {
+            "journal": 2,
+            "outbox_events": 2,
+            "idempotency_keys": 1,
+        }.items():
+            assert await db.scalar(text(f"select count(*) from {table}")) == count
+        assert sorted(
+            await db.scalars(
+                text("select action from audit_logs where action like 'TRANSFER%'")
+            )
+        ) == ["TRANSFER", "TRANSFER_REPLAY"]

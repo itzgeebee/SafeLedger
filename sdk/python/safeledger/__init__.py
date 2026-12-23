@@ -1,5 +1,6 @@
 """Async wallet client. Use one instance per tenant and credential."""
 
+import re
 from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
@@ -7,9 +8,26 @@ from uuid import UUID
 import httpx
 
 
+class UnknownOutcome(httpx.TransportError):
+    """A write may have committed. Recover with the original request and key."""
+
+    category = "unknown_outcome"
+
+
 class LedgerError(Exception):
     def __init__(self, response: httpx.Response):
         self.status = response.status_code
+        self.category = {
+            400: "validation",
+            422: "validation",
+            401: "authorization",
+            403: "authorization",
+            409: "conflict",
+            429: "rate_limit",
+        }.get(
+            self.status,
+            "unknown_outcome" if self.status >= 500 or self.status == 408 else "http",
+        )
         self.request_id = response.headers.get("x-request-id")
         try:
             self.detail = response.json()["detail"]
@@ -21,9 +39,14 @@ class LedgerError(Exception):
 def _money(value: Decimal | str) -> str:
     if not isinstance(value, (Decimal, str)):
         raise TypeError("Use Decimal or a decimal string")
+    if isinstance(value, str) and not re.fullmatch(
+        r"[0-9]{1,16}(?:\.[0-9]{1,2})?", value
+    ):
+        raise ValueError("Expected an unsigned fixed-point decimal string")
     amount = Decimal(value)
     if (
         not amount.is_finite()
+        or amount.is_signed()
         or amount.as_tuple().exponent < -2
         or amount.adjusted() > 15
     ):
@@ -71,10 +94,32 @@ class Client:
         await self._http.aclose()
 
     async def _request(self, method: str, path: str, **kwargs) -> dict:
-        response = await self._http.request(method, path, **kwargs)
+        try:
+            response = await self._http.request(method, path, **kwargs)
+        except httpx.TransportError as exc:
+            if method == "GET":
+                raise
+            raise UnknownOutcome(
+                "Write outcome unknown",
+                request=httpx.Request(method, self._http.base_url.join(path)),
+            ) from exc
         if not response.is_success:
             raise LedgerError(response)
-        return response.json()
+        try:
+            data = response.json()
+            if not isinstance(data, dict):
+                raise ValueError("Malformed receipt")
+            if method == "POST":
+                required = "transaction_id" if path == "transfers" else "id"
+                if not data.get(required) or not isinstance(data.get("amount"), str):
+                    raise ValueError("Missing receipt information")
+            return data
+        except ValueError as exc:
+            if method == "GET":
+                raise
+            raise UnknownOutcome(
+                "Unreadable write receipt", request=response.request
+            ) from exc
 
     async def balance(self, account_id: UUID | str) -> dict:
         result = await self._request("GET", f"accounts/{UUID(str(account_id))}/balance")

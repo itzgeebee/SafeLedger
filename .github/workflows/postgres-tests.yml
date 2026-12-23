@@ -15,6 +15,25 @@ jobs:
           - python: "3.12"
             postgres: "16"
     services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+          MYSQL_USER: p6
+          MYSQL_PASSWORD: test_p6
+          MYSQL_DATABASE: orders
+        ports: ["3307:3306"]
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -u p6 -ptest_p6"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+      restored:
+        image: postgres:${{ matrix.postgres }}
+        env:
+          POSTGRES_USER: safeledger
+          POSTGRES_PASSWORD: safeledger
+        options: >-
+          --health-cmd "pg_isready -U safeledger"
+          --health-interval 5s --health-timeout 5s --health-retries 20
       postgres:
         image: postgres:${{ matrix.postgres }}
         env:
@@ -27,20 +46,30 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 20
     env:
       DATABASE_URL: postgresql+asyncpg://safeledger:safeledger@127.0.0.1:5432/safeledger_test
+      P6_MYSQL_PORT: "3307"
+      P6_NODE: "1"
       SECRET_KEY: test-secret-key-123
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - run: python -m pip install -c requirements-runtime.txt -e '.[dev]'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci --prefix sdk/typescript --ignore-scripts --no-audit --no-fund
+      - run: echo "$PWD/sdk/typescript/node_modules/.bin" >> "$GITHUB_PATH"
+      - run: python -m pip install -c requirements-runtime.txt -e '.[dev]' 'PyMySQL[rsa]==1.2.4'
       - run: |
           pip check
           ruff check --select E9,F63,F7,F82 app sdk/python/safeledger ci
           node --check app/operations/console.js
-          pytest -q
+          python -m ci.contract
+          python -m pytest -q
       - name: Exercise migrations, load and isolated restore
         env:
+          P6_SECONDS: "60"
+          P6_EMPTY_POSTGRES: ${{ job.services.restored.id }}
           DRILL_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
         run: python -m ci.drill
       - name: Build and install distributions
