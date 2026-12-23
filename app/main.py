@@ -46,7 +46,7 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
         title=settings.APP_NAME,
         debug=settings.DEBUG,
-        version="0.2.1",
+        version="0.3.0rc1",
         description="A secure, double-entry ledger system for fintech applications.",
     )
 
@@ -56,11 +56,30 @@ def create_app() -> FastAPI:
 
     urls = database_urls(os.getenv("TENANT_DATABASES", "{}"), settings.DATABASE_URL)
     app.state.tenants = {
-        name: AsyncSessionLocal
-        if name == DEFAULT
-        else async_sessionmaker(create_db_engine(url), expire_on_commit=False)
+        name: (
+            AsyncSessionLocal
+            if name == DEFAULT
+            else async_sessionmaker(create_db_engine(url), expire_on_commit=False)
+        )
         for name, url in urls.items()
     }
+
+    # Keep v1 response bodies intact while making error handling deterministic.
+    @app.middleware("http")
+    async def payment_headers(request, call_next):
+        response = await call_next(request)
+        if request.url.path.startswith(("/api/v1/transfers", "/api/v1/holds")):
+            response.headers["Cache-Control"] = "no-store"
+            default = {
+                401: "AUTHENTICATION_REQUIRED",
+                403: "ACCESS_DENIED",
+                422: "INVALID_INPUT",
+                429: "RATE_LIMITED",
+                503: "UNAVAILABLE",
+            }.get(response.status_code)
+            if default:
+                response.headers.setdefault("X-SafeLedger-Error", default)
+        return response
 
     # Same-origin unless explicitly configured
     app.add_middleware(
@@ -69,6 +88,7 @@ def create_app() -> FastAPI:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=["X-SafeLedger-Error", "X-Request-ID"],
     )
 
     # Security headers

@@ -45,3 +45,12 @@ try {
   globalThis.fetch = send
 }
 await assert.rejects(client.transfer({...payment,amount:"200"},"decline"),{code:"INSUFFICIENT_FUNDS",category:"funds"})
+
+assert.deepEqual(await client.receipt("order"), result)
+for (const change of [{currency:"USD"}, {created_at:"bad"}, {status:"FAILED"}, {amount:"10.001"},
+                      {fee_amount:"0"}, {transaction_id:"bad"}, {source_account_id:DST}]) {
+  try {
+    globalThis.fetch = async () => Response.json({...result,...change})
+    await assert.rejects(client.transfer(payment,"order"),{category:"unknown_outcome"})
+  } finally { globalThis.fetch = send }
+}

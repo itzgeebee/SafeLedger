@@ -6,7 +6,9 @@ from app.domain.exceptions import (
     AccountAlreadyExistsError,
     AccountNotFoundError,
     BalanceDriftError,
+    CurrencyMismatchError,
     DuplicateTransactionError,
+    HoldStateError,
     IdempotencyKeyConflictError,
     InsufficientFundsError,
     InvalidAccountError,
@@ -99,6 +101,28 @@ def map_account_exception(exc: Exception) -> HTTPException:
 
 
 def map_transfer_exception(exc: Exception) -> HTTPException:
+    if isinstance(exc, HTTPException):
+        return exc
+    response = _transfer_error(exc)
+    codes = {
+        BalanceDriftError: "BALANCE_DRIFT",
+        DuplicateTransactionError: "DUPLICATE_IN_FLIGHT",
+        IdempotencyKeyConflictError: "IDEMPOTENCY_CONFLICT",
+        InsufficientFundsError: "INSUFFICIENT_FUNDS",
+        UnauthorizedActionError: "ACCESS_DENIED",
+        AccountNotFoundError: "ACCOUNT_NOT_FOUND",
+        TransactionNotFoundError: "TRANSACTION_NOT_FOUND",
+        CurrencyMismatchError: "CURRENCY_MISMATCH",
+        HoldStateError: "HOLD_STATE_CONFLICT",
+    }
+    code = codes.get(
+        type(exc), "INVALID_TERMS" if response.status_code == 400 else "INTERNAL_ERROR"
+    )
+    response.headers = {"X-SafeLedger-Error": code}
+    return response
+
+
+def _transfer_error(exc: Exception) -> HTTPException:
     """Map transfer exceptions to appropriate HTTP responses."""
     if isinstance(exc, UnauthorizedActionError):
         return HTTPException(status_code=403, detail="Transfer access denied")

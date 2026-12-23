@@ -9,7 +9,7 @@ import pytest
 import safeledger as sdk
 from sqlalchemy import text
 
-from app.tests.test_integrations import wallets, signed, issue, bearer  # noqa: F401
+from app.tests.test_integrations import bearer, issue, signed, wallets  # noqa: F401
 
 
 @pytest.mark.parametrize(
@@ -85,6 +85,8 @@ async def test_durable_receipt_lookup_and_rotation(wallets, isolated_sessions, a
     )
     async with sdk.Client("https://test", rotated, transport=transport) as api:
 
+        assert await api.receipt("durable") == original
+
         async def retry():
             return await api.transfer(a, b, "10.00", "NGN", key="durable")
 
@@ -140,6 +142,7 @@ def test_live_gate_incomplete():
 )
 async def test_merchant_restart(wallets, isolated_sessions, tmp_path):
     import uvicorn
+
     from app.outbox import deliver_one
 
     http, transport, a, b = wallets
