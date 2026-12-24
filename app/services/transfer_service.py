@@ -20,6 +20,27 @@ from app.services.balance_service import BalanceService
 from app.services.idempotency_service import IdempotencyService
 
 
+def request_terms(
+    payload: TransferRequest | Transfer, *, is_external: bool = False
+) -> dict:
+    """Canonical idempotency input shared by writes and recovery."""
+    payload_dict = payload.model_dump()
+
+    # -----------------------------
+    # Idempotency check - use string representation for amounts
+    # to preserve Decimal precision in hash calculation
+    # -----------------------------
+
+    payload_dict["amount"] = format(payload.amount, ".2f")
+    payload_dict["fee_amount"] = format(payload.fee_amount or Decimal(0), ".2f")
+    payload_dict["source_account_id"] = str(payload_dict["source_account_id"])
+    payload_dict["destination_account_id"] = (
+        "" if is_external else str(payload_dict["destination_account_id"])
+    )
+
+    return payload_dict
+
+
 class TransferService:
     def __init__(
         self,
@@ -63,19 +84,7 @@ class TransferService:
             raise UnauthorizedActionError("Transfer scope required")
         operation = "external" if is_external else "transfer"
         scope = f"{operation}:{self.actor.user_id}"
-        payload_dict = payload.model_dump()
-
-        # -----------------------------
-        # Idempotency check - use string representation for amounts
-        # to preserve Decimal precision in hash calculation
-        # -----------------------------
-
-        payload_dict["amount"] = format(payload.amount, ".2f")
-        payload_dict["fee_amount"] = format(payload.fee_amount or Decimal(0), ".2f")
-        payload_dict["source_account_id"] = str(payload_dict["source_account_id"])
-        payload_dict["destination_account_id"] = (
-            "" if is_external else str(payload_dict["destination_account_id"])
-        )
+        payload_dict = request_terms(payload, is_external=is_external)
 
         # -----------------------------
         # Perform idempotency check, balance validation and persist

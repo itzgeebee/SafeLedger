@@ -7,12 +7,13 @@ from .domain.exceptions import (
     TransactionNotFoundError,
     UnauthorizedActionError,
 )
-from .embedded import PostgresStore
+from .embedded import PostgresStore, transaction
 from .middleware.auth import Actor
 
 __all__ = [
     "Actor",
     "PostgresStore",
+    "transaction",
     "SafeLedgerError",
     "InsufficientFundsError",
     "HoldStateError",
