@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.4.0 — 2026-12-24
+
+[Embedded PostgreSQL and payment recovery](docs/releases/v0.4.0.md) includes
+[P8](https://github.com/itzgeebee/SafeLedger/pull/77) and
+[P9](https://github.com/itzgeebee/SafeLedger/pull/86).
+
+### Added
+
+- A dependency-free transfer planner, typed storage contract, replay simulator
+  and conformance checks for account routing and idempotency.
+- A standalone PostgreSQL adapter for host-owned transfers, holds, partial
+  captures, release and expiry-aware reads. The host controls durability.
+- Owner-scoped GET endpoints and Python and TypeScript client methods for
+  reservation lookup by key and recovery of a specific capture.
+- Read-only tenant preflight and separate wheel and source installation checks.
+
+### Fixed and changed
+
+- Python hold validation now uses explicit decimal precision. A host's
+  rounding context can no longer hide an incorrect remaining amount.
+- Limits include fees. Use uppercase currency codes and at most two fractional
+  digits even when extra digits are zero. Check inputs before upgrading.
+- No database migration from v0.3.0. Upgrade the server before depending on
+  keyed hold reads. See the [upgrade rehearsal](docs/P9.md).
+
 ## 0.3.0 — 2026-12-23
 
 [Developer integration release](docs/releases/v0.3.0.md) covering

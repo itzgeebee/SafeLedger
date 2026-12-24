@@ -1,5 +1,11 @@
 # Business integrations
 
+For a shared PostgreSQL transaction see [embedding](P9.md). HTTP clients
+can recover the current reservation with `hold_receipt(key)` and an original
+capture with `capture_receipt(hold_id, key)`. The TypeScript equivalents are
+`holdReceipt` and `captureReceipt`. These v0.4.0 calls require transfers:read
+and the original tenant and owner. Preserve the original terms on retry.
+
 ## Database and routing
 
 A tenant has its own users, credentials, accounts, journal, holds, idempotency
