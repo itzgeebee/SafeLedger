@@ -1,14 +1,14 @@
-name: Publish verified SafeLedger client 0.4.0
+name: Publish verified SafeLedger client 0.5.0
 on:
   push:
     branches: [main]
     paths: [.github/workflows/publish-pypi.yml]
   workflow_dispatch:
 permissions: {}
-concurrency: pypi-client-040
+concurrency: pypi-client-050
 jobs:
   publish:
-    if: github.repository == 'itzgeebee/SafeLedger' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.before == '3399fe71f9f6b3271258e3b1ac10eb491198fff0')
+    if: github.repository == 'itzgeebee/SafeLedger' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.before == 'adb480fadfd8a7e6054470516dee32de4a6f3bcc')
     runs-on: ubuntu-latest
     timeout-minutes: 8
     environment: pypi
@@ -16,19 +16,19 @@ jobs:
       id-token: write
       contents: read
     steps:
-      - name: Retrieve the two reviewed distributions from v0.4.0
+      - name: Retrieve the two reviewed distributions from v0.5.0
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(gh api repos/itzgeebee/SafeLedger/git/ref/tags/v0.4.0 --jq .object.sha)" = "3399fe71f9f6b3271258e3b1ac10eb491198fff0"
+          test "$(gh api repos/itzgeebee/SafeLedger/git/ref/tags/v0.5.0 --jq .object.sha)" = "adb480fadfd8a7e6054470516dee32de4a6f3bcc"
           mkdir dist
           cd dist
-          gh release download v0.4.0 --repo itzgeebee/SafeLedger \
-            --pattern safeledger_client-0.4.0-py3-none-any.whl \
-            --pattern safeledger_client-0.4.0.tar.gz
+          gh release download v0.5.0 --repo itzgeebee/SafeLedger \
+            --pattern safeledger_client-0.5.0-py3-none-any.whl \
+            --pattern safeledger_client-0.5.0.tar.gz
           sha256sum --check --strict <<'HASHES'
-          ed14b8bbb500f210561791596fd1eeb620c2963698d555579584e0160ec4fc5d  safeledger_client-0.4.0-py3-none-any.whl
-          5252c686d79f34467e220dc865fe48ef0ca0a5095f4f42c1cc9d41e3f09142de  safeledger_client-0.4.0.tar.gz
+          ea3fcb7114fb5346123a8202cee9e4b78e8a206bffdef9faab516d4800775e1f  safeledger_client-0.5.0-py3-none-any.whl
+          b08c3a2313eb6f30352e7d32e9a414394a583cfb3f93d7be8890399eb56041b5  safeledger_client-0.5.0.tar.gz
           HASHES
       - uses: pypa/gh-action-pypi-publish@release/v1
