@@ -67,3 +67,7 @@ for (const change of [{id:SRC}, {remaining_amount:"1.00"}, {status:"captured"}])
     await assert.rejects(client.hold(hold.id),{category:"unknown_outcome"})
   } finally { globalThis.fetch = send }
 }
+assert.deepEqual(await client.holdReceipt("reserve"),released)
+assert.deepEqual(await client.captureReceipt(hold.id,"part"),partial)
+for (const change of scenario.invalidPayments)
+  await assert.rejects(client.transfer({...payment,...change},"invalid-terms"),{category:"validation"})

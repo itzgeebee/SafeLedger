@@ -22,7 +22,8 @@ for pass in first second; do
   (
     cd "$build/SafeLedger"
     for required in contracts/scenario.json ci/contract.py examples/merchant/merchant.ts sdk/typescript/package-lock.json alembic.ini app/db/reconcile.sql; do test -s "$required"; done
-    for src in . sdk/python engine; do
+    "$builder" ci/adapter.py "$build/adapter"
+    for src in . sdk/python engine "$build/adapter"; do
       "$builder" -m build --no-isolation --outdir "$build/dist" "$src"
     done
     "$builder" ci/normalize_sdist.py "$build/dist"/*.tar.gz
@@ -42,8 +43,10 @@ for type in whl tar.gz; do
   py="$work/env-$type/bin/python"
   "$py" -m pip install --no-deps "$out"/safeledger_engine-*."$type"
   "$py" -I -c 'from safeledger_engine import Engine, MemoryStore, Transfer'
+  "$py" -m pip install -c "$src/requirements-runtime.txt" "$out"/safeledger_postgres-*."$type"
+  "$py" -I -c 'from safeledger_postgres import Actor, PostgresStore; from importlib.util import find_spec; assert find_spec("fastapi") is None'
   "$py" -m pip install -c "$src/requirements-runtime.txt" "$out"/safeledger_client-*."$type"
-  "$py" -c 'from safeledger import Client, UnknownOutcome; assert hasattr(Client,"receipt")'
+  "$py" -c 'from safeledger import Client, UnknownOutcome; assert hasattr(Client,"capture_receipt")'
   "$py" -m pip install -c "$src/requirements-runtime.txt" "$out"/safeledger-*."$type"
   "$py" -m pip check
   ENV=production SECRET_KEY="$(openssl rand -hex 32)" DATABASE_URL=postgresql+asyncpg://localhost/offline \
@@ -71,7 +74,7 @@ cmp whl.json source.json
 mkdir consumer
 cd consumer
 npm install --offline --no-fund --no-audit --ignore-scripts "$out"/*.tgz
-node --input-type=module -e 'import {Client,money} from "safeledger-reference"; if (!Client.prototype.hold || !Client.prototype.receipt || money("1.20") !== "1.20") process.exit(1)'
+node --input-type=module -e 'import {Client,money} from "safeledger-reference"; if (!Client.prototype.captureReceipt || !Client.prototype.hold || !Client.prototype.receipt || money("1.20") !== "1.20") process.exit(1)'
 cd "$out"
 shasum -a 256 *.whl *.tar.gz *.tgz openapi.json > SHA256SUMS
 shasum -a 256 -c SHA256SUMS

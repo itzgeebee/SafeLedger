@@ -23,10 +23,29 @@ from app.schemas.hold import CaptureRequest, HoldRequest, HoldResponse
 from app.services.balance_service import BalanceService
 
 
+def check_key(key: str):
+    if (
+        not isinstance(key, str)
+        or not key
+        or len(key) > 128
+        or not key.isascii()
+        or not key.isprintable()
+        or key.strip() != key
+    ):
+        raise InvalidTransferError("Invalid idempotency key")
+
+
 class HoldService:
     """Mutations use the caller's transaction, including the journal and outbox."""
 
-    def __init__(self, session: AsyncSession, actor: CurrentUser):
+    def __init__(
+        self,
+        session: AsyncSession,
+        actor: CurrentUser,
+        *,
+        max_amount: Decimal | None = None,
+    ):
+        self.max_amount = max_amount
         self.session = session
         self.actor = actor
         self.accounts = AccountsRepository(session)
@@ -54,6 +73,7 @@ class HoldService:
 
     async def reserve(self, terms: HoldRequest, key: str) -> HoldResponse:
         self.require_write()
+        check_key(key)
         owner = self.actor.user_id
         await pg_advisory_lock(self.session, [f"hold:{owner}:{key}"])
         existing = await self.session.scalar(
@@ -63,6 +83,12 @@ class HoldService:
             if any(getattr(existing, k) != v for k, v in terms.model_dump().items()):
                 raise IdempotencyKeyConflictError()
             return await self.describe(existing)
+        if self.max_amount is not None and (
+            not self.max_amount.is_finite()
+            or self.max_amount <= 0
+            or terms.amount > self.max_amount
+        ):
+            raise InvalidTransferError("Invalid host limit or amount")
         if (
             terms.source_account_id == terms.destination_account_id
             or terms.amount > get_settings().MAX_TRANSACTION_AMOUNT
@@ -78,6 +104,24 @@ class HoldService:
         self.session.add(hold)
         await self.session.flush()
         return HoldResponse.model_validate(hold)
+
+    async def receipt(self, key: str, hold_id: UUID | None = None) -> HoldResponse:
+        """Reservations return current state. Captures return the saved response."""
+        if not self.actor.has_scope("transfers:read"):
+            raise UnauthorizedActionError()
+        check_key(key)
+        if hold_id is None:
+            hold = await self.session.scalar(
+                select(Hold).filter_by(owner_id=self.actor.user_id, request_key=key)
+            )
+            if hold is not None:
+                return await self.describe(hold)
+        else:
+            hold = await self.get(hold_id)
+            saved = await self.session.get(HoldCapture, (hold.id, key))
+            if saved is not None:
+                return HoldResponse.model_validate(saved.response)
+        raise TransactionNotFoundError("No receipt visible")
 
     async def get(self, hold_id: UUID, *, lock: bool = False) -> Hold:
         query = select(Hold).filter_by(id=hold_id, owner_id=self.actor.user_id)
@@ -117,7 +161,8 @@ class HoldService:
                 "Amount-based capture requires an idempotency key"
             )
         # Serialize both replay lookup and posting on the hold, even on terminal retries.
-        if capture and key:
+        if capture and key is not None:
+            check_key(key)
             saved = await self.session.get(HoldCapture, (hold.id, key))
             if saved:
                 if saved.requested != requested:

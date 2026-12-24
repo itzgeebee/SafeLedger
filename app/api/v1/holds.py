@@ -1,11 +1,16 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.errors import map_transfer_exception
 from app.db.db import get_db
+from app.domain.exceptions import (
+    InvalidTransferError,
+    TransactionNotFoundError,
+    UnauthorizedActionError,
+)
 from app.middleware.auth import CurrentUser
 from app.middleware.integrations import read_transfers, write_transfers
 from app.middleware.rate_limit import rate_limit
@@ -36,6 +41,46 @@ async def reserve(
         return result
     except Exception as exc:
         raise map_transfer_exception(exc)
+
+
+async def lookup(response, db, actor, key, hold_id=None):
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        return await HoldService(db, actor).receipt(key, hold_id)
+    except (UnauthorizedActionError, InvalidTransferError) as exc:
+        raise map_transfer_exception(exc) from exc
+    except TransactionNotFoundError as exc:
+        raise HTTPException(
+            404,
+            "No receipt visible",
+            headers={
+                "Cache-Control": "no-store",
+                "X-SafeLedger-Error": "RECEIPT_NOT_FOUND",
+            },
+        ) from exc
+
+
+@router.get("/receipt")
+async def reservation_receipt(
+    response: Response,
+    key: str = Header(alias="Idempotency-Key", min_length=1, max_length=128),
+    actor: CurrentUser = Depends(read_transfers),
+    db: AsyncSession = Depends(get_db),
+) -> HoldResponse:
+    """Read the current hold by its original reservation key."""
+    return await lookup(response, db, actor, key)
+
+
+@router.get("/{hold_id}/capture/receipt")
+async def capture_receipt(
+    response: Response,
+    hold_id: UUID,
+    key: str = Header(alias="Idempotency-Key", min_length=1, max_length=128),
+    actor: CurrentUser = Depends(read_transfers),
+    db: AsyncSession = Depends(get_db),
+) -> HoldResponse:
+    """Read the original capture response, even after subsequent captures."""
+    return await lookup(response, db, actor, key, hold_id)
 
 
 @router.get("/{hold_id}")

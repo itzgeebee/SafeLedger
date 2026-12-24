@@ -6,6 +6,11 @@
   "events": {"journal.posted": 4, "hold.reserved": 1, "hold.partially_captured": 1, "hold.released": 1},
   "valid": ["0", "0.00", "1.20", "9999999999999999.99"],
   "invalid": ["1.001", "10000000000000000", "NaN", "Infinity", "1e2", "1_0", " 1", "-1", "1.2\n"],
+  "invalidPayments": [
+    {"amount":"1.000","currency":"NGN","fee_amount":"0"},
+    {"amount":"2","currency":"ngn","fee_amount":"0"},
+    {"amount":"9999999999999999.99","currency":"USD","fee_amount":"0.01"}
+  ],
   "badKeys": [" padded ", " ", "trailing "],
   "wrongCurrency": "USD",
   "aboveLimit": "10000001.00",

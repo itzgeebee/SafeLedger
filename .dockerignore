@@ -15,6 +15,10 @@
 **/*.egg-info
 **/build
 
+!engine/
+!engine/**
+!postgres/
+!postgres/**
 !ci/
 !ci/**
 !contracts/

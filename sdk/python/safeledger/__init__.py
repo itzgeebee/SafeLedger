@@ -2,7 +2,7 @@
 
 import re
 from datetime import datetime
-from decimal import Decimal
+from decimal import Context, Decimal
 from uuid import UUID
 
 import httpx
@@ -112,15 +112,21 @@ def _validate_receipt(data, path, terms):
         return
     status = data.get("status")
     require(status in ("reserved", "released", "captured", "expired"))
-    if path.startswith("holds/"):
+    if path.startswith("holds/") and path != "holds/receipt":
         require(data["id"] == path.split("/")[1])
     captured = Decimal(data["captured_amount"])
     total = Decimal(data["amount"])
     require(
         (captured == total if status == "captured" else captured < total)
         and Decimal(data["remaining_amount"])
-        == (total - captured if status == "reserved" else 0)
+        == (Context(prec=38).subtract(total, captured) if status == "reserved" else 0)
     )
+    if path.endswith("/capture/receipt"):
+        require(status in ("captured", "reserved") and captured > 0)
+        require(
+            isinstance(data.get("transaction_id"), str)
+            and str(UUID(data["transaction_id"])) == data["transaction_id"]
+        )
     if path.endswith("/capture"):
         require(
             status in ("reserved", "captured")
@@ -248,8 +254,9 @@ class Client:
         fee=None,
         expires_at=None,
     ):
-        if not key or not key.strip():
-            raise ValueError("An idempotency key is required")
+        _key(key)
+        if not re.fullmatch("[A-Z]{3}", currency):
+            raise ValueError("Expected uppercase currency")
         body = {
             "source_account_id": str(UUID(str(source))),
             "destination_account_id": str(UUID(str(destination))),
@@ -261,6 +268,13 @@ class Client:
             body["expires_at"] = expires_at
         if fee is not None:
             body["fee_amount"] = _money(fee)
+            if (
+                Context(prec=38).add(
+                    Decimal(body["amount"]), Decimal(body["fee_amount"])
+                )
+                >= 10**16
+            ):
+                raise ValueError("Total debit exceeds NUMERIC(18,2)")
         result = await self._request(
             "POST", path, headers={"Idempotency-Key": key}, json=body
         )
@@ -317,6 +331,22 @@ class Client:
                 result[field] = Decimal(result[field])
         return result
 
+    async def hold_receipt(self, key: str) -> dict:
+        return await self._lookup_hold("holds/receipt", key)
+
+    async def capture_receipt(self, hold_id: UUID | str, key: str) -> dict:
+        return await self._lookup_hold(
+            f"holds/{UUID(str(hold_id))}/capture/receipt", key
+        )
+
+    async def _lookup_hold(self, path, key):
+        result = await self._request(
+            "GET", path, headers={"Idempotency-Key": _key(key)}
+        )
+        for field in ("amount", "captured_amount", "remaining_amount"):
+            result[field] = Decimal(result[field])
+        return result
+
     async def hold(self, hold_id: UUID | str) -> dict:
         return await self._hold(hold_id)
 
@@ -332,7 +362,7 @@ class Client:
         return await self._hold(
             hold_id,
             "/capture",
-            headers={"Idempotency-Key": key} if key else {},
+            headers={"Idempotency-Key": _key(key)} if key is not None else {},
             json={"amount": _money(amount)} if amount is not None else None,
         )
 

@@ -1,12 +1,14 @@
 from datetime import datetime
-from decimal import Decimal
+from decimal import Context, Decimal, localcontext
 from typing import Optional
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
+
+from app.schemas.money import MoneyInput
 
 
-class Transfer(BaseModel):
+class Transfer(MoneyInput):
     source_account_id: UUID
 
     amount: Decimal = Field(..., gt=0, decimal_places=2, max_digits=18)
@@ -19,6 +21,13 @@ class Transfer(BaseModel):
     reference: Optional[str] = Field(
         None, max_length=128, description="Client-provided reference"
     )
+
+    @model_validator(mode="after")
+    def debit_fits(self):
+        with localcontext(Context(prec=38)):
+            if self.amount + self.fee_amount >= 10**16:
+                raise ValueError("Total debit exceeds NUMERIC(18,2)")
+        return self
 
 
 class TransferRequest(Transfer):
@@ -39,5 +48,3 @@ class TransferResponse(BaseModel):
     status: str = Field(..., description="SUCCESS | REVERSED | FAILED")
 
     created_at: datetime
-
-    model_config = {"json_encoders": {Decimal: str}}
