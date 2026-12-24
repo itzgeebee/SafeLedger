@@ -1,14 +1,14 @@
-name: Publish verified SafeLedger postgres 0.4.0
+name: Publish verified SafeLedger postgres 0.5.0
 on:
   push:
     branches: [main]
     paths: [.github/workflows/publish-postgres.yml]
   workflow_dispatch:
 permissions: {}
-concurrency: pypi-postgres-040
+concurrency: pypi-postgres-050
 jobs:
   publish:
-    if: github.repository == 'itzgeebee/SafeLedger' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.before == '37ae9028605b313c95e58adee37b706978fbecf0')
+    if: github.repository == 'itzgeebee/SafeLedger' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.before == 'adb480fadfd8a7e6054470516dee32de4a6f3bcc')
     runs-on: ubuntu-latest
     timeout-minutes: 8
     environment: pypi
@@ -19,26 +19,26 @@ jobs:
       - name: Wait for the exact engine dependency on PyPI
         run: |
           for attempt in {1..30}; do
-            if curl -fsS https://pypi.org/pypi/safeledger-engine/0.4.0/json |
-              jq -e '[.urls[] | select(.yanked == false) | .digests.sha256] | sort == ["99380b4251cb46787d99463994c151c8326f239ca04c8b2988d82db02047cdf1","b1319a3569f703a53988d6c50a28efb7313d297ebfc7222d030bdf51dc293a39"]'; then
+            if curl -fsS https://pypi.org/pypi/safeledger-engine/0.5.0/json |
+              jq -e '[.urls[] | select(.yanked == false) | .digests.sha256] | sort == ["04e6bada5a984ed83d3be493bb0b7c4088dfbf10328c9235b3f65718cd9cfc0a", "cb5cb5e4fd7803b6222a1a35ee629cb5811871010dd55ee0ccba9c2146651ff8"]'; then
               exit 0
             fi
             sleep 10
           done
           exit 1
-      - name: Retrieve the two reviewed distributions from v0.4.0
+      - name: Retrieve the two reviewed distributions from v0.5.0
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(gh api repos/itzgeebee/SafeLedger/git/ref/tags/v0.4.0 --jq .object.sha)" = "3399fe71f9f6b3271258e3b1ac10eb491198fff0"
+          test "$(gh api repos/itzgeebee/SafeLedger/git/ref/tags/v0.5.0 --jq .object.sha)" = "adb480fadfd8a7e6054470516dee32de4a6f3bcc"
           mkdir dist
           cd dist
-          gh release download v0.4.0 --repo itzgeebee/SafeLedger \
-            --pattern safeledger_postgres-0.4.0-py3-none-any.whl \
-            --pattern safeledger_postgres-0.4.0.tar.gz
+          gh release download v0.5.0 --repo itzgeebee/SafeLedger \
+            --pattern safeledger_postgres-0.5.0-py3-none-any.whl \
+            --pattern safeledger_postgres-0.5.0.tar.gz
           sha256sum --check --strict <<'HASHES'
-          9aa6134180453034dbdb05a166b296dbe70b576b2c52299419e2105fa6b7b32e  safeledger_postgres-0.4.0-py3-none-any.whl
-          dc3def45e0771352784619e72fca5487cb72583449039781576e730d4de58585  safeledger_postgres-0.4.0.tar.gz
+          a73afbe37aece94b738df9921288b12821027b8a350ca4c97b9ae8695a023463  safeledger_postgres-0.5.0-py3-none-any.whl
+          1656c4acf4dea86e30feafb12c1ccd781525106a5e27b48c0e0bb800d9435023  safeledger_postgres-0.5.0.tar.gz
           HASHES
       - uses: pypa/gh-action-pypi-publish@release/v1
