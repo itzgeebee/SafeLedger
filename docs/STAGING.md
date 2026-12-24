@@ -1,6 +1,6 @@
 # SafeLedger staging runbook
 
-See [P7](P7.md) for the v0.2.1 rollback rehearsal and [v0.3.0 release notes](releases/v0.3.0.md) for the upgrade procedure.
+See the [v0.4.0 release notes](releases/v0.4.0.md) and [upgrade and rollback procedure](P9.md#compatibility-and-upgrade-rehearsal). Run `python -m app.preflight` before routing traffic.
 
 ## Starting a single tenant
 

@@ -1,9 +1,9 @@
 # SafeLedger PostgreSQL adapter
 
-Install the matching candidate wheels from your downloaded release directory.
+Install the matching wheels from your downloaded release directory.
 
 ```sh
-python -m pip install --find-links ./dist 'safeledger-engine[postgres]==0.4.0rc1'
+python -m pip install ./safeledger_engine-0.4.0-*.whl ./safeledger_postgres-0.4.0-*.whl
 ```
 
 The adapter uses SQLAlchemy async sessions, asyncpg and Pydantic. It does not

@@ -5,6 +5,8 @@
 ```mermaid
 flowchart LR
     Client[Python SDK or HTTP client] --> API[FastAPI]
+    Host[Authenticated Python host] --> Adapter[PostgreSQL adapter]
+    Adapter -->|Host transaction| DB
     Operator[Operator console] --> API
     API --> Pool[Configured tenant pool]
     Pool --> DB[(Tenant PostgreSQL)]
@@ -33,6 +35,14 @@ The [TypeScript merchant](../examples/merchant/merchant.ts) uses an independent
 MySQL database. Its durable order key and webhook inbox allow recovery across
 separate commits. PostgreSQL remains the ledger database. See the
 [recovery contract](P7.md) for unknown outcomes and retention.
+
+The [embedded adapter](P9.md) packages the posting and hold services under
+safeledger_postgres. The host supplies its session and trusted actor. Each
+operation checks tenant binding in a savepoint. A receipt is provisional
+until the outer transaction commits. The planner calculates signed minor
+units and the adapter conformance checks compare account, currency, direction
+and amount against actual journal lines. Only PostgreSQL provides durable
+ledger storage. The memory implementation is for replay tests.
 
 ## What commits together
 

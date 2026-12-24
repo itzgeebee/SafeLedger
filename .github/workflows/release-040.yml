@@ -1,0 +1,90 @@
+name: Publish SafeLedger v0.4.0
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/release-040.yml]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  verify:
+    if: github.repository == 'itzgeebee/SafeLedger' && github.event.before == '497ff8d32573b59e8080ff587e09f677edcebcaf'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Require passing PostgreSQL CI on this exact main commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for i in {1..90}; do
+            runs=$(gh run list --workflow postgres-tests.yml --commit "$GITHUB_SHA" --branch main --event push --json databaseId,url,status,conclusion,headSha --limit 1)
+            if [[ $(jq -r '.[0].status' <<< "$runs") == completed ]]; then break; fi
+            sleep 10
+          done
+          jq -e '.[0].conclusion == "success"' <<< "$runs"
+          test "$(jq -r '.[0].headSha' <<< "$runs")" = "$GITHUB_SHA"
+          gh run download "$(jq -r '.[0].databaseId' <<< "$runs")" -n candidate -D "$RUNNER_TEMP/assets"
+          cp docs/releases/v0.4.0.md "$RUNNER_TEMP/assets/VALIDATION.md"
+          cd "$RUNNER_TEMP/assets"
+          sha256sum -c SHA256SUMS
+          test "$(wc -l < SHA256SUMS)" -eq 11
+          for asset in SafeLedger-0.4.0-deploy.tar.gz safeledger{,_client,_engine,_postgres}-0.4.0{.tar.gz,-py3-none-any.whl} safeledger-reference-0.4.0.tgz openapi.json; do
+            test -s "$asset"
+          done
+          jq -e '.info.version=="0.4.0" and .paths["/api/v1/holds/receipt"].get!=null and .paths["/api/v1/holds/{hold_id}/capture/receipt"].get!=null' openapi.json >/dev/null
+          printf '\n## Release verification\n\n[PostgreSQL CI](%s) passed for commit %s. Both server distributions installed independently and produced identical API schemas.\n' "$(jq -r '.[0].url' <<< "$runs")" "$GITHUB_SHA" >> VALIDATION.md
+          sha256sum VALIDATION.md >> SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-040
+          path: ${{ runner.temp }}/assets/
+  publish:
+    needs: verify
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-040
+      - name: Check uploaded draft before publishing
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha256sum -c SHA256SUMS
+          repo="repos/$GH_REPO"
+          test "$(gh api "$repo/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          tag=v0.4.0
+          if ! gh api "$repo/git/ref/tags/$tag" --silent 2>/dev/null; then
+            gh api -X POST "$repo/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA"
+          fi
+          test "$(gh api "$repo/git/ref/tags/$tag" --jq .object.sha)" = "$GITHUB_SHA"
+          draft_id() {
+            gh api "$repo/releases" --jq '.[] | select(.tag_name=="v0.4.0" and .draft) | .id'
+          }
+          if [[ -z "$(draft_id)" ]]; then
+            gh release create "$tag" --verify-tag --draft --title "SafeLedger v0.4.0" --notes-file VALIDATION.md *.whl *.tar.gz *.tgz openapi.json VALIDATION.md SHA256SUMS
+          fi
+          rid=$(draft_id)
+          test -n "$rid"
+          mkdir verified
+          gh api "$repo/releases/$rid/assets" --jq '.[] | [.id,.name] | @tsv' |
+          while read -r id name; do
+            test "$name" = "$(basename "$name")"
+            test -f "$name"
+            gh api -H "Accept: application/octet-stream" "$repo/releases/assets/$id" > "verified/$name"
+            cmp "$name" "verified/$name"
+          done
+          cmp SHA256SUMS verified/SHA256SUMS
+          (cd verified && sha256sum -c SHA256SUMS)
+          gh api -X PATCH "$repo/releases/$rid" -F draft=false -f make_latest=true --jq .html_url
+          gh release view "$tag" --json isDraft,assets --jq '(.isDraft == false) and (.assets | length == 13)' | grep -x true

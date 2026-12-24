@@ -46,7 +46,7 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
         title=settings.APP_NAME,
         debug=settings.DEBUG,
-        version="0.4.0rc1",
+        version="0.4.0",
         description="A secure, double-entry ledger system for fintech applications.",
     )
 
