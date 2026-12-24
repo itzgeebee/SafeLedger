@@ -4,10 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "safeledger-postgres"
-version = "0.5.0.dev0"
+version = "0.5.0"
 description = "Transactional PostgreSQL adapter for SafeLedger Engine"
 requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
 readme = "README.md"
-dependencies = ["safeledger-engine==0.5.0.dev0", "sqlalchemy[asyncio]>=2.0.25", "asyncpg>=0.29", "pydantic>=2.6"]
+dependencies = ["safeledger-engine==0.5.0", "sqlalchemy[asyncio]>=2.0.25", "asyncpg>=0.29", "pydantic>=2.6"]

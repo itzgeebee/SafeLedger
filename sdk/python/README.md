@@ -6,18 +6,18 @@ Import it as `safeledger`. The server is distributed separately.
 
 ## Install
 
-Run `python -m pip install safeledger-client==0.4.0`. Use
+Run `python -m pip install safeledger-client==0.5.0`. Use
 `await client.hold_receipt(order_key)` to find the current reservation or
 `await client.capture_receipt(hold_id, capture_key)` to recover a saved
-capture response. Both require a v0.4.0 server and transfers:read. Use
+capture response. Both require a v0.4.0 or newer server and transfers:read. Use
 `await client.receipt(order_key)` with `transfers:read` for scoped peer transfer
 lookup. Treat unknown outcomes as pending and retain the original key and
-terms. See the [recovery guide](https://github.com/itzgeebee/SafeLedger/blob/v0.4.0/docs/P9.md).
+terms. See the [recovery guide](https://github.com/itzgeebee/SafeLedger/blob/v0.5.0/docs/P9.md).
 
-Download the client wheel from [GitHub Releases](https://github.com/itzgeebee/SafeLedger/releases/tag/v0.4.0)
-and run `python -m pip install ./safeledger_client-0.4.0-py3-none-any.whl`.
+Download the client wheel from [GitHub Releases](https://github.com/itzgeebee/SafeLedger/releases/tag/v0.5.0)
+and run `python -m pip install ./safeledger_client-0.5.0-py3-none-any.whl`.
 Alternatively, from the repository root, run `python -m pip install ./sdk/python` with
-Python 3.11 or newer. Configure a [scoped API key](https://github.com/itzgeebee/SafeLedger/blob/v0.4.0/docs/INTEGRATIONS.md).
+Python 3.11 or newer. Configure a [scoped API key](https://github.com/itzgeebee/SafeLedger/blob/v0.5.0/docs/INTEGRATIONS.md).
 Grant `accounts:read` and `transfers:read`.
 
 ## Read a wallet

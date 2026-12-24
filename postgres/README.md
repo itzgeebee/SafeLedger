@@ -1,9 +1,10 @@
 # SafeLedger PostgreSQL adapter
 
-Install the matching wheels from your downloaded release directory.
+Install `safeledger-postgres==0.5.0` from PyPI or use matching release wheels.
+Use `transaction` to share an order commit and `PostgresStore.lookup` to recover a transfer.
 
 ```sh
-python -m pip install ./safeledger_engine-0.4.0-*.whl ./safeledger_postgres-0.4.0-*.whl
+python -m pip install ./safeledger_engine-0.5.0-*.whl ./safeledger_postgres-0.5.0-*.whl
 ```
 
 The adapter uses SQLAlchemy async sessions, asyncpg and Pydantic. It does not

@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.5.0 — 2026-12-24
+
+[Portable ledger integrations](docs/releases/v0.5.0.md) includes
+[P10](https://github.com/itzgeebee/SafeLedger/pull/98),
+[P11](https://github.com/itzgeebee/SafeLedger/pull/107) and
+[P12](https://github.com/itzgeebee/SafeLedger/pull/112).
+
+### Added
+
+- Read-only embedded transfer lookup, an async PostgreSQL transaction
+  context and optional recovery and hold protocols.
+- A v1 transfer schema with Python and TypeScript readers, shared fixtures,
+  first-write contention checks and a file-backed SQLite reference example.
+- A restored-database adapter upgrade rehearsal, package version checks
+  and compatibility checks against both 0.2.1 and 0.4.0.
+
+### Fixed and changed
+
+- Reject inactive fee accounts and fee recipients that overlap a posting
+  participant. Retrieve already committed receipts using their original terms.
+- Validate HTTP money before numeric rounding. Signed zero, exponent
+  notation and excess fractional digits now return 422. Audit callers
+  before upgrading. Both fixed-point numbers and strings remain supported.
+- Compare retries with the first receipt and validate journal routing.
+  No database migration is required from 0.4.0.
+
 ## 0.4.0 — 2026-12-24
 
 [Embedded PostgreSQL and payment recovery](docs/releases/v0.4.0.md) includes

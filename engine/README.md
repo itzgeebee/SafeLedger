@@ -1,7 +1,7 @@
 # SafeLedger Engine
 
-Experimental Python 3.11+ peer transfer planner. Install from the repository
-with `python -m pip install ./engine`. Only the standard library is required at
+Experimental Python 3.11+ peer transfer planner. Install from PyPI
+with `python -m pip install safeledger-engine==0.5.0`. Only the standard library is required at
 runtime. The planner handles currencies with two fractional digits.
 
 ```python
@@ -29,4 +29,4 @@ MemoryStore simulates replay in a single process. It accepts synthetic
 accounts without checking ownership or balances and loses all state on
 restart. Use the PostgreSQL bridge for durable writes. The host is
 responsible for authentication and the enclosing transaction.
-See [integration guidance](https://github.com/itzgeebee/SafeLedger/blob/v0.4.0/docs/P9.md).
+See [integration guidance](https://github.com/itzgeebee/SafeLedger/blob/v0.5.0/docs/P11.md).

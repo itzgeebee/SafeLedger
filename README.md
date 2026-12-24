@@ -7,26 +7,27 @@ PostgreSQL. Reserve funds, capture installments, post transfers with fees and
 reverse a posting without editing the original journal. Each tenant has its
 own database, credentials, event queue and reconciliation history.
 
-**[SafeLedger v0.4.0](https://github.com/itzgeebee/SafeLedger/releases/tag/v0.4.0)**
-adds an embedded PostgreSQL adapter and keyed reservation and capture
-recovery. Use synthetic funds for evaluation. See the
-[release notes](docs/releases/v0.4.0.md) and
+**[SafeLedger v0.5.0](https://github.com/itzgeebee/SafeLedger/releases/tag/v0.5.0)**
+adds embedded transfer recovery, typed storage capabilities, exact HTTP
+money validation and a portable transfer format. Use synthetic funds for evaluation. See the
+[release notes](docs/releases/v0.5.0.md) and
 [production readiness tracker](https://github.com/itzgeebee/SafeLedger/issues/65).
 
 [P12 release checks](docs/P12.md) document exact HTTP money inputs,
 portable record versions and compatibility with published APIs.
 
-[P11 development guide](docs/P11.md) covers optional adapter capabilities,
+[P11 integration guide](docs/P11.md) covers optional adapter capabilities,
 the shared transfer schema and a local upgrade and rollback rehearsal.
 
-[P10 integration preview](docs/P10.md) covers transfer recovery, async host
+[P10 host guide](docs/P10.md) covers transfer recovery, async host
 transactions, portable records and a SQLite example for adapter authors.
-These additions require the development source tree.
+SQLite is an experimental transfer example for synthetic accounts.
 
 ### Embed the ledger in Python
 
-[Install the engine and PostgreSQL adapter](docs/P9.md) from the matching
-GitHub wheels. Commit an order, transfer and event in one host transaction
+Install the planner with `python -m pip install safeledger-engine==0.5.0`
+or install the [PostgreSQL adapter](docs/P10.md) and its matching engine with
+`python -m pip install safeledger-postgres==0.5.0`. Commit an order, transfer and event in one host transaction
 or manage a hold through partial capture and release. The host controls
 authentication and commit. The [standalone planner](engine/README.md)
 also supports disposable in-memory replay tests.
@@ -37,18 +38,18 @@ Use the [TypeScript merchant example](examples/merchant) to connect MySQL
 orders to a PostgreSQL ledger over HTTP.
 
 Applications in any language can call the HTTP API. Download the
-[OpenAPI contract](https://github.com/itzgeebee/SafeLedger/releases/download/v0.4.0/openapi.json)
+[OpenAPI contract](https://github.com/itzgeebee/SafeLedger/releases/download/v0.5.0/openapi.json)
 or fetch `/openapi.json` from your deployment. Your application can keep its own
 database. SafeLedger itself requires PostgreSQL. The server distribution runs
 the service and the Python client calls it over HTTP. You operate the service and workers.
 
-## Try the released v0.4.0 staging stack
+## Try the released v0.5.0 staging stack
 
 With Git, Docker Compose v2, Bash, OpenSSL and curl installed, run a disposable
 smoke test from the repository root.
 
 ```bash
-git clone --branch v0.4.0 https://github.com/itzgeebee/SafeLedger.git
+git clone --branch v0.5.0 https://github.com/itzgeebee/SafeLedger.git
 cd SafeLedger
 bash ci/stack.sh
 ```
@@ -88,7 +89,7 @@ See [event delivery](docs/PAYMENTS.md#deliver-events) for receiver requirements.
 ## Integrate a wallet
 
 Install the [Python SDK](sdk/python/README.md)
-with `python -m pip install safeledger-client==0.4.0`. The release also includes a wheel. Issue an [API key](docs/INTEGRATIONS.md)
+with `python -m pip install safeledger-client==0.5.0`. The release also includes a wheel. Issue an [API key](docs/INTEGRATIONS.md)
 with `accounts:read` for this example. Keep credentials outside source control.
 
 ```python
