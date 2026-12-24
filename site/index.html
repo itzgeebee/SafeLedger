@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="canonical" href="https://safeledger.pages.dev/">
 <title>SafeLedger · Open-source double-entry ledger</title>
-<meta name="description" content="Explore a double-entry ledger for PostgreSQL. Recover a transfer by key with Python, TypeScript or HTTP and test a MySQL merchant integration.">
+<meta name="description" content="Embed double-entry accounting in a Python application, plan transfers offline, or connect over HTTP. Try SafeLedger’s PostgreSQL adapter and payment recovery examples.">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#faf9f2;color:#113d37;font:17px/1.58 system-ui,sans-serif}main,nav,footer{width:min(1150px,90%);margin:auto}nav,.row,footer{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}nav{padding:25px 0;border-bottom:1px solid #bacbc2}a{color:inherit;text-decoration-thickness:1px;text-underline-offset:5px}a:hover{color:#986022}nav a{text-decoration:none;font-size:15px;font-weight:550}.brand{font-size:23px;font-weight:760;letter-spacing:-1px;display:flex;gap:10px;align-items:center}h1,h2,h3,p{margin:0 0 22px}h1,h2{font:normal clamp(42px,5.8vw,83px)/1.02 Georgia,serif;letter-spacing:-.055em}h2{font-size:clamp(36px,4.6vw,60px)}h3{font-size:23px;letter-spacing:-.045em}em{color:#087966}small{font:650 12px/1.5 ui-monospace,monospace;letter-spacing:.1em;text-transform:uppercase;display:block;margin-bottom:22px}section{padding:70px 0;border-bottom:1px solid #bacbc2}.split{display:grid;grid-template-columns:1.05fr 1fr;gap:6%;align-items:center}.lead{font-size:19px;max-width:48ch;color:#385c55}.btn,button{display:inline-block;border-radius:7px;text-decoration:none;font:600 15px system-ui;padding:14px 19px;background:#095949;color:white;border:0;cursor:pointer}.btn:hover,button:hover{background:#ffca73;color:#133f36}button:disabled{opacity:.4;cursor:default}.actions{display:flex;flex-wrap:wrap;gap:21px;align-items:center;font-weight:600;font-size:15px;margin-top:32px}
 aside,.panel{background:#103f39;color:#fffdf0;padding:clamp(22px,3vw,42px);border-radius:18px;min-width:0}aside{background:radial-gradient(ellipse at top right,#196958,transparent 66%),#0a3935;box-shadow:0 18px 30px #16383115}aside small{color:#a8ebcb;margin:0}.money{font:normal 70px/1.2 Georgia;margin:12px 0 20px;letter-spacing:-.05em}.meter{display:flex;background:#ffffff20;height:14px;border-radius:5px;overflow:hidden}.meter div{background:#92e6bb;transition:width .2s}#held{background:#ffc268}.legend{font-size:14px;padding:12px 0 24px;border-bottom:1px solid #ffffff47;margin-bottom:22px}.legend span:first-child{color:#a1efc0}.legend span:last-child{color:#ffce84}aside p{font-size:15px;color:#d5e9df;min-height:4.8em}aside h3{margin:0 0 8px}aside button{background:#def5d6;color:#153c37}aside button:first-child{background:none;color:#fff;border:1px solid #94b3aa}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:4%}.grid article{border-top:3px solid #12806d;padding:21px 0;margin-top:20px}.grid p{color:#41615a}.panel{font-size:14px;overflow-wrap:anywhere}.panel code{display:block;white-space:pre-wrap;margin:18px 0;color:#cef1ce}.book{background:#ffda91;padding:40px;border-radius:12px;box-shadow:inset 10px 0 #e7b960}.book svg{width:100%}footer{padding:32px 0;font-size:14px}
@@ -21,16 +21,125 @@ aside,.panel{background:#103f39;color:#fffdf0;padding:clamp(22px,3vw,42px);borde
 #start small{color:inherit}
 @media(max-width:900px){#start{grid-template-columns:minmax(0,1fr);gap:26px}}
 @media(max-width:480px){#start button{padding:9px 7px;font-size:13px}}
-</style></head><body><nav><a class="brand" href="index.html"><svg viewBox="0 0 36 36" width="35" height="35" aria-hidden="true"><rect width="36" height="36" rx="9" fill="#095949"/><path d="M8 11H28M8 18H20M8 25H28" stroke="#aff0c6" stroke-width="3"/><circle cx="26" cy="18" r="3" fill="#ffc268"/></svg>SafeLedger</a><div class="row"><a href="#start">Integrate</a><a href="#book">Book</a><a href="#about">About</a><a href="https://github.com/itzgeebee/SafeLedger">GitHub ↗</a></div></nav>
-<main><section class="split"><div><small>Open source &nbsp; / &nbsp; MIT &nbsp; / &nbsp; v0.3.0</small><h1>Where did the<br><em>money go?</em></h1><p class="lead">SafeLedger records transfers, fees and holds in a double-entry PostgreSQL ledger. If checkout times out, your app can look up the original receipt with Python, TypeScript or HTTP.</p><div class="actions"><a class="btn" href="#start">Recover a transfer ↓</a><a href="https://pypi.org/project/safeledger-client/0.3.0/">Python SDK ↗</a></div></div>
+
+#embed .split{grid-template-columns:minmax(0,1fr) minmax(0,1.16fr);gap:5%;align-items:start}
+#embed .row{justify-content:flex-start;gap:6px}
+#embed .row button{font-size:14px;padding:10px 13px}
+#embed .row button[aria-pressed=false]{background:transparent;color:#095949;box-shadow:inset 0 0 0 1px #88b3a4}
+#embed .row button:hover{background:#ffca73;color:#133f36}
+#embed .row{margin-bottom:24px}
+#embed .panel{padding:clamp(18px,2.4vw,30px)}
+#embed .panel code{white-space:pre;overflow:auto;line-height:1.65;font-size:13px;margin:0;padding-bottom:6px;overflow-wrap:normal}
+#embed .panel .install{white-space:pre-wrap;overflow-wrap:anywhere;color:#ffda91}
+#embed .panel .row{justify-content:space-between;margin:0 0 12px}
+#embed .panel small{margin:0;color:#f4f5e6}
+#embed .panel button{background:#def5d6;color:#113d37;padding:7px 11px}
+#embed hr{border:0;border-top:1px solid #ffffff45;margin:16px 0}
+#embed .links{display:flex;flex-wrap:wrap;gap:12px 18px;font-size:15px;font-weight:600;margin:20px 0}
+#embed .box{background:#e4f1df;border-radius:12px;padding:16px 20px;font-size:15px}
+#embed .box div{display:flex;justify-content:space-between;gap:12px;padding:5px 0}
+#embed .box b{font-variant-numeric:tabular-nums}
+#embed .box div:last-child{border-top:1px solid #9bb9a3;margin-top:6px}
+#embed [hidden]{display:none}
+@media(max-width:900px){#embed .split{grid-template-columns:minmax(0,1fr);gap:18px}}
+@media(max-width:480px){#embed .row button{font-size:13px;padding:9px 10px}#embed .box{padding:13px}nav .row{gap:8px}}
+</style></head><body><nav><a class="brand" href="index.html"><svg viewBox="0 0 36 36" width="35" height="35" aria-hidden="true"><rect width="36" height="36" rx="9" fill="#095949"/><path d="M8 11H28M8 18H20M8 25H28" stroke="#aff0c6" stroke-width="3"/><circle cx="26" cy="18" r="3" fill="#ffc268"/></svg>SafeLedger</a><div class="row"><a href="#embed">Embed</a><a href="#start">API</a><a href="#book">Book</a><a href="#about">About</a><a href="https://github.com/itzgeebee/SafeLedger">GitHub ↗</a></div></nav>
+<main><section class="split"><div><small>Open source &nbsp; / &nbsp; MIT &nbsp; / &nbsp; v0.4.0</small><h1>Where did the<br><em>money go?</em></h1><p class="lead">Embed a double-entry ledger in your Python app. Commit an order and its accounting entries together in PostgreSQL, or connect to a self-hosted SafeLedger server over HTTP.</p><div class="actions"><a class="btn" href="#embed">Try the engine ↓</a><a href="#start">Use the HTTP API ↓</a></div></div>
 <aside aria-label="Interactive sample wallet"><div class="row"><small>Ada’s wallet · NGN</small><small id="step">04 / 06</small></div><div aria-live="polite"><div class="money" id="total">₦89</div><div class="meter"><div id="available" style="width:59%"></div><div id="held" style="width:30%"></div></div><div class="row legend"><span id="a">₦59 available</span><span id="h">₦30 held</span></div><h3 id="event">Reserve ₦30</h3><p id="reason">The merchant can collect up to ₦30. The posted balance stays at ₦89 while the spendable amount drops.</p></div><div class="row"><button id="prev">← Back</button><button id="next">Capture ₦5 →</button></div></aside></section>
-<section class="split" id="start"><div><small>Developer quick start &nbsp; / &nbsp; v0.3.0</small>
+<section id="embed"><small>Embedded Python &nbsp; / &nbsp; v0.4.0</small><div class="row" role="group" aria-label="Embedded integration examples"><button data-mode="planner" aria-pressed="true" aria-controls="mode-planner">Plan a transfer</button><button data-mode="postgres" aria-pressed="false" aria-controls="mode-postgres">PostgreSQL</button><button data-mode="holds" aria-pressed="false" aria-controls="mode-holds">Holds</button></div><div class="split" id="mode-planner">
+<div><h2>See where every kobo goes.</h2><p>Run this Python 3.11+ example with no database or network connection. A ₦10 payment with a ₦0.25 fee produces three entries. The planner calculates the amounts without moving funds.</p><div class="box"><div><span>Sender</span><b>−₦10.25</b></div><div><span>Merchant</span><b>+₦10.00</b></div><div><span>Fee account</span><b>+₦0.25</b></div><div><span>Net change</span><b>₦0.00</b></div></div>
+<div class="links"><a href="https://pypi.org/project/safeledger-engine/0.4.0/">Engine on PyPI ↗</a><a href="https://pypi.org/project/safeledger-postgres/0.4.0/">Adapter on PyPI ↗</a><a href="https://github.com/itzgeebee/SafeLedger/blob/v0.4.0/docs/P9.md">Integration guide ↗</a></div>
+<p style="font-size:14px;color:#41615a">MemoryStore can simulate retries in one process. It loses state on restart and does not enforce balances.</p></div>
+<div class="panel"><div class="row"><small>Terminal</small><button data-copy="install-planner" aria-live="polite">Copy install</button></div>
+<code class="install" id="install-planner">python -m pip install safeledger-engine==0.4.0</code><hr>
+<div class="row"><small>planner.py</small><button data-copy="code-planner" aria-live="polite">Copy code</button></div>
+<code tabindex="0" id="code-planner">from decimal import Decimal
+from uuid import uuid4
+from safeledger_engine import Transfer
+
+payment = Transfer(
+    actor=uuid4(), tenant="default",
+    source=uuid4(), destination=uuid4(),
+    key="checkout-17", currency="NGN",
+    amount=Decimal("10.00"),
+    fee=Decimal("0.25"),
+)
+print([line.minor for line in payment.lines])
+# [-1025, 1000, 25] in kobo</code></div></div><div class="split" id="mode-postgres" hidden>
+<div><h2>Commit the order and payment together.</h2><p>Pass a tenant-bound SQLAlchemy session factory, an authenticated Actor, a mapped order and a Transfer with real test-account IDs. The host owns the transaction. An error rolls back the order and posting together.</p><div class="box"><div><span>Host</span><b>Python 3.11+</b></div><div><span>Storage</span><b>PostgreSQL</b></div><div><span>HTTP server</span><b>Optional</b></div><div><span>Commit owner</span><b>Your application</b></div></div>
+<div class="links"><a href="https://pypi.org/project/safeledger-engine/0.4.0/">Engine on PyPI ↗</a><a href="https://pypi.org/project/safeledger-postgres/0.4.0/">Adapter on PyPI ↗</a><a href="https://github.com/itzgeebee/SafeLedger/blob/v0.4.0/docs/P9.md">Integration guide ↗</a></div>
+<p style="font-size:14px;color:#41615a">Use synthetic funds. Durable posting requires a migrated database and separate maintenance and outbox workers.</p></div>
+<div class="panel"><div class="row"><small>Terminal</small><button data-copy="install-postgres" aria-live="polite">Copy install</button></div>
+<code class="install" id="install-postgres">python -m pip install safeledger-postgres==0.4.0</code><hr>
+<div class="row"><small>postgres.py</small><button data-copy="code-postgres" aria-live="polite">Copy code</button></div>
+<code tabindex="0" id="code-postgres">from safeledger_engine import Engine
+from safeledger_postgres import PostgresStore
+
+async def checkout(sessions, actor, order, payment):
+    async with sessions.begin() as db:
+        db.add(order)
+        store = PostgresStore(
+            db, actor, payment.tenant
+        )
+        receipt = await Engine(store).post(payment)
+        order.posting_id = receipt.transaction_id
+    return receipt</code></div></div><div class="split" id="mode-holds" hidden>
+<div><h2>Capture part and release the rest.</h2><p>Use a PostgresStore inside a host transaction. Reserve ₦10, collect ₦3 and release ₦7. If a response is lost, recover the original capture with its key and hold ID. Keep the same key for retries.</p><div class="box"><div><span>Reserved</span><b>₦10.00</b></div><div><span>Captured</span><b>₦3.00</b></div><div><span>Released</span><b>₦7.00</b></div><div><span>Still held</span><b>₦0.00</b></div></div>
+<div class="links"><a href="https://pypi.org/project/safeledger-engine/0.4.0/">Engine on PyPI ↗</a><a href="https://pypi.org/project/safeledger-postgres/0.4.0/">Adapter on PyPI ↗</a><a href="https://github.com/itzgeebee/SafeLedger/blob/v0.4.0/docs/P9.md">Integration guide ↗</a></div>
+<p style="font-size:14px;color:#41615a">Use synthetic funds. Durable posting requires a migrated database and separate maintenance and outbox workers.</p></div>
+<div class="panel"><div class="row"><small>Terminal</small><button data-copy="install-holds" aria-live="polite">Copy install</button></div>
+<code class="install" id="install-holds">python -m pip install safeledger-postgres==0.4.0</code><hr>
+<div class="row"><small>holds.py</small><button data-copy="code-holds" aria-live="polite">Copy code</button></div>
+<code tabindex="0" id="code-holds">from decimal import Decimal
+
+async def reserve(store, sender, merchant, key):
+    return await store.reserve(
+        sender, merchant, Decimal("10.00"),
+        "NGN", key=key
+    )
+
+async def collect(store, hold_id, capture_key):
+    await store.capture(
+        hold_id, Decimal("3.00"), key=capture_key
+    )
+    await store.release(hold_id)
+    return await store.receipt(
+        capture_key, hold_id=hold_id
+    )</code></div></div></section>
+<script>
+for (const mode of document.querySelectorAll('[data-mode]')) {
+  mode.onclick = () => {
+    for (const choice of document.querySelectorAll('[data-mode]')) {
+      choice.setAttribute('aria-pressed', String(choice === mode))
+      document.getElementById('mode-' + choice.dataset.mode).hidden = choice !== mode
+    }
+  }
+}
+for (const button of document.querySelectorAll('[data-copy]')) {
+  const label = button.textContent
+  button.onclick = async () => {
+    const code = document.getElementById(button.dataset.copy)
+    try {
+      await navigator.clipboard.writeText(code.textContent)
+      button.textContent = 'Copied!'
+    } catch {
+      const range = document.createRange()
+      range.selectNodeContents(code)
+      window.getSelection().removeAllRanges()
+      window.getSelection().addRange(range)
+      button.textContent = 'Selected'
+    }
+    setTimeout(() => {button.textContent = label}, 1800)
+  }
+}
+</script>
+<section class="split" id="start"><div><small>HTTP integration &nbsp; / &nbsp; v0.4.0</small>
 <h2>Did the transfer<br><em>go through?</em></h2>
 <p>Save the order and its idempotency key before sending a peer transfer. If the response gets lost, look up the receipt and match it to the order before marking it paid.</p>
 <p>On your server, set <code>ORIGIN</code> to the SafeLedger base URL, <code>TENANT</code> and <code>ORDER_KEY</code> to the original values, and <code>KEY</code> to an API key for the same owner with <code>transfers:read</code>.</p>
 <p>A 404 can mean the transfer is still in flight. Keep the same key and terms. If you see <code>RECONCILIATION_REQUIRED</code>, stop and check the journal.</p>
-<a href="https://github.com/itzgeebee/SafeLedger/blob/v0.3.0/docs/P7.md">Read the recovery guide ↗</a></div>
-<div class="panel"><div class="row" role="group" aria-label="Receipt lookup examples"><button data-example="0" aria-controls="sample0" aria-pressed="true">Python</button><button data-example="1" aria-controls="sample1" aria-pressed="false">TypeScript</button><button data-example="2" aria-controls="sample2" aria-pressed="false">HTTP</button><button id="copy" aria-live="polite">Copy code</button></div><div id="sample0"><p>Install with <code class="cmd">python -m pip install safeledger-client==0.3.0</code></p><hr><code tabindex="0" class="snippet">import asyncio
+<a href="https://github.com/itzgeebee/SafeLedger/blob/v0.4.0/docs/P7.md">Read the recovery guide ↗</a></div>
+<div class="panel"><div class="row" role="group" aria-label="Receipt lookup examples"><button data-example="0" aria-controls="sample0" aria-pressed="true">Python</button><button data-example="1" aria-controls="sample1" aria-pressed="false">TypeScript</button><button data-example="2" aria-controls="sample2" aria-pressed="false">HTTP</button><button id="copy" aria-live="polite">Copy code</button></div><div id="sample0"><p>Install with <code class="cmd">python -m pip install safeledger-client==0.4.0</code></p><hr><code tabindex="0" class="snippet">import asyncio
 import os
 from safeledger import Client
 
@@ -42,7 +151,7 @@ async def main():
         receipt = await client.receipt(env["ORDER_KEY"])
         print(receipt["transaction_id"])
 
-asyncio.run(main())</code><a href="https://pypi.org/project/safeledger-client/0.3.0/">Python SDK on PyPI ↗</a></div><div id="sample1" hidden><p>Download the reference package for Node 22+ and install it locally. <code class="cmd">npm install ./safeledger-reference-0.3.0.tgz</code></p><hr><code tabindex="0" class="snippet">import { Client } from "safeledger-reference"
+asyncio.run(main())</code><a href="https://pypi.org/project/safeledger-client/0.4.0/">Python SDK on PyPI ↗</a></div><div id="sample1" hidden><p>Download the reference package for Node 22+ and install it locally. <code class="cmd">npm install ./safeledger-reference-0.4.0.tgz</code></p><hr><code tabindex="0" class="snippet">import { Client } from "safeledger-reference"
 
 const client = new Client(
   process.env.ORIGIN!,
@@ -52,13 +161,13 @@ const client = new Client(
 const receipt = await client.receipt(
   process.env.ORDER_KEY!
 )
-console.log(receipt.transaction_id)</code><a href="https://github.com/itzgeebee/SafeLedger/releases/download/v0.3.0/safeledger-reference-0.3.0.tgz">Download TypeScript client ↗</a></div><div id="sample2" hidden><p>Use curl from your terminal. Inspect the HTTP status and response body before deciding whether to retry.</p><hr><code tabindex="0" class="snippet">curl -i "$ORIGIN/api/v1/transfers/receipt" \
+console.log(receipt.transaction_id)</code><a href="https://github.com/itzgeebee/SafeLedger/releases/download/v0.4.0/safeledger-reference-0.4.0.tgz">Download TypeScript client ↗</a></div><div id="sample2" hidden><p>Use curl from your terminal. Inspect the HTTP status and response body before deciding whether to retry.</p><hr><code tabindex="0" class="snippet">curl -i "$ORIGIN/api/v1/transfers/receipt" \
   -H "Authorization: Bearer $KEY" \
   -H "X-Tenant-ID: $TENANT" \
-  -H "Idempotency-Key: $ORDER_KEY"</code><a href="https://github.com/itzgeebee/SafeLedger/releases/download/v0.3.0/openapi.json">Download OpenAPI schema ↗</a></div></div></section>
+  -H "Idempotency-Key: $ORDER_KEY"</code><a href="https://github.com/itzgeebee/SafeLedger/releases/download/v0.4.0/openapi.json">Download OpenAPI schema ↗</a></div></div></section>
 <section><small>Integration lab &nbsp; / &nbsp; Node.js + MySQL</small><h2>From checkout to a signed webhook.</h2>
-<div class="grid"><article><h3>01 · Save the order</h3><p>Keep orders in MySQL and let SafeLedger post the accounting entries in PostgreSQL. The example merchant connects the two over HTTP.</p><a href="https://github.com/itzgeebee/SafeLedger/tree/v0.3.0/examples/merchant">Run the merchant example ↗</a></article>
-<article><h3>02 · Lose the response</h3><p>Simulate a timeout, recover the receipt and check that only one posting exists. Verify the webhook signature and handle duplicate deliveries once.</p><a href="https://github.com/itzgeebee/SafeLedger/releases/tag/v0.3.0">Inspect the release files ↗</a></article>
+<div class="grid"><article><h3>01 · Save the order</h3><p>Keep orders in MySQL and let SafeLedger post the accounting entries in PostgreSQL. The example merchant connects the two over HTTP.</p><a href="https://github.com/itzgeebee/SafeLedger/tree/v0.4.0/examples/merchant">Run the merchant example ↗</a></article>
+<article><h3>02 · Lose the response</h3><p>Simulate a timeout, recover the receipt and check that only one posting exists. Verify the webhook signature and handle duplicate deliveries once.</p><a href="https://github.com/itzgeebee/SafeLedger/releases/tag/v0.4.0">Inspect the release files ↗</a></article>
 <article><h3>03 · Check the ledger</h3><p>Reconcile the entries against wallet balances. Use synthetic funds for pilots while independent review, failover and incident drills remain open.</p><a href="https://github.com/itzgeebee/SafeLedger/issues/65">Track production readiness ↗</a></article></div></section>
 <script>
 const choices = document.querySelectorAll('[data-example]')
@@ -87,12 +196,12 @@ copyButton.onclick = async () => {
 }
 </script>
 <section><small>Three ways to explore</small><h2>Put the ledger to work.</h2><div class="grid">
-<article><h3>For developers</h3><p>Prototype a checkout with a fee and a partial capture. Retry a timed-out request with the same key and compare the resulting entries.</p><a href="https://github.com/itzgeebee/SafeLedger/blob/v0.3.0/sdk/python/README.md">Explore the client</a></article>
-<article><h3>For companies</h3><p>Run a pilot with synthetic transactions. Test tenant isolation, trace failed notifications and rehearse a restore before evaluating real-money use.</p><a href="https://github.com/itzgeebee/SafeLedger/blob/v0.3.0/docs/STAGING.md">Plan a staging drill</a></article>
+<article><h3>For developers</h3><p>Prototype a checkout with a fee and a partial capture. Retry a timed-out request with the same key and compare the resulting entries.</p><a href="https://github.com/itzgeebee/SafeLedger/blob/v0.4.0/sdk/python/README.md">Explore the client</a></article>
+<article><h3>For companies</h3><p>Run a pilot with synthetic transactions. Test tenant isolation, trace failed notifications and rehearse a restore before evaluating real-money use.</p><a href="https://github.com/itzgeebee/SafeLedger/blob/v0.4.0/docs/STAGING.md">Plan a staging drill</a></article>
 <article><h3>For learners</h3><p>Step through Ada’s wallet above. Predict the available amount before each click, then check your reasoning against the SQL and tests.</p><a href="book.html#c01">Start chapter one</a></article></div></section>
 <section id="book" class="split"><div class="book"><small>Gideon Balogun &nbsp; / &nbsp; 01</small><h2>The Life of<br>a Ledger Entry</h2><svg viewBox="0 0 650 320"><path d="M0 10 H150 C300 10 350 300 500 300 H650" stroke="#0a5046" stroke-width="6" fill="none"/><path d="M0 29 H150 C300 29 350 281 500 281 H650" stroke="#0a5046" stroke-width="6" fill="none"/><path d="M0 48 H150 C300 48 350 262 500 262 H650" stroke="#0a5046" stroke-width="6" fill="none"/><path d="M0 67 H150 C300 67 350 243 500 243 H650" stroke="#0a5046" stroke-width="6" fill="none"/><path d="M0 86 H150 C300 86 350 224 500 224 H650" stroke="#0a5046" stroke-width="6" fill="none"/><path d="M0 105 H150 C300 105 350 205 500 205 H650" stroke="#0a5046" stroke-width="6" fill="none"/><path d="M0 124 H150 C300 124 350 186 500 186 H650" stroke="#0a5046" stroke-width="6" fill="none"/><path d="M0 143 H150 C300 143 350 167 500 167 H650" stroke="#0a5046" stroke-width="6" fill="none"/><path d="M0 162 H150 C300 162 350 148 500 148 H650" stroke="#0a5046" stroke-width="6" fill="none"/><path d="M0 181 H150 C300 181 350 129 500 129 H650" stroke="#0a5046" stroke-width="6" fill="none"/><path d="M0 200 H150 C300 200 350 110 500 110 H650" stroke="#0a5046" stroke-width="6" fill="none"/><path d="M0 219 H150 C300 219 350 91 500 91 H650" stroke="#ce772a" stroke-width="6" fill="none"/><path d="M0 238 H150 C300 238 350 72 500 72 H650" stroke="#ce772a" stroke-width="6" fill="none"/><path d="M0 257 H150 C300 257 350 53 500 53 H650" stroke="#ce772a" stroke-width="6" fill="none"/><path d="M0 276 H150 C300 276 350 34 500 34 H650" stroke="#ce772a" stroke-width="6" fill="none"/><path d="M0 295 H150 C300 295 350 15 500 15 H650" stroke="#ce772a" stroke-width="6" fill="none"/></svg></div><div><small>Field guide &nbsp; / &nbsp; 13 chapters</small><h2>From first debit to disaster recovery.</h2><p>Work through one payment in Python and SQL. Inspect a race between two requests, verify a signed webhook and find out how much evidence survives a restore.</p><a class="btn" href="book.html">Open the book →</a></div></section>
 <section id="about" class="split"><div><small>About the maintainer</small><h2>Gideon Balogun</h2><p>I work on payment systems and the problems that show up after a request leaves the client. I built SafeLedger to make those problems easier to reproduce and explain.</p><a href="https://github.com/itzgeebee">Find me on GitHub ↗</a></div><div><h3>How I approach engineering</h3><p>Keep the original record. Make retries safe. Check the database and the receiver before declaring a payment complete. Turn every reproducible failure into a regression test.</p><p>Try a failure case with synthetic data. Share the steps, expected entries and actual outcome, or send a pull request with a failing test and a fix.</p><a class="btn" href="https://github.com/itzgeebee/SafeLedger/issues">Contribute on GitHub ↗</a></div></section></main>
-<footer>SafeLedger · MIT license<a href="https://github.com/itzgeebee/SafeLedger/releases/tag/v0.3.0">Release files</a><a href="https://pypi.org/project/safeledger-client/">PyPI</a><a href="https://github.com/itzgeebee/SafeLedger/blob/v0.3.0/docs/ARCHITECTURE.md">Architecture</a></footer>
+<footer>SafeLedger · MIT license<a href="https://github.com/itzgeebee/SafeLedger/releases/tag/v0.4.0">Release files</a><a href="https://pypi.org/project/safeledger-client/">PyPI</a><a href="https://github.com/itzgeebee/SafeLedger/blob/v0.4.0/docs/ARCHITECTURE.md">Architecture</a></footer>
 <script>
 const steps=[
 [100,0,'Start with ₦100','Ada has ₦100 posted and no reservations. Every naira is available to spend.'],
