@@ -42,9 +42,9 @@ for type in whl tar.gz; do
   python -m venv "$work/env-$type"
   py="$work/env-$type/bin/python"
   "$py" -m pip install --no-deps "$out"/safeledger_engine-*."$type"
-  "$py" -I -c 'from safeledger_engine import Engine, MemoryStore, Transfer'
+  "$py" -I -c 'from safeledger_engine import Engine, MemoryStore, Transfer, HoldStore, RecoveryStore; from safeledger_engine.records import encode, decode'
   "$py" -m pip install -c "$src/requirements-runtime.txt" "$out"/safeledger_postgres-*."$type"
-  "$py" -I -c 'from safeledger_postgres import Actor, PostgresStore; from importlib.util import find_spec; assert find_spec("fastapi") is None'
+  "$py" -I -c 'from safeledger_postgres import Actor, PostgresStore, transaction; from importlib.util import find_spec; assert find_spec("fastapi") is None'
   "$py" -m pip install -c "$src/requirements-runtime.txt" "$out"/safeledger_client-*."$type"
   "$py" -c 'from safeledger import Client, UnknownOutcome; assert hasattr(Client,"capture_receipt")'
   "$py" -m pip install -c "$src/requirements-runtime.txt" "$out"/safeledger-*."$type"
@@ -57,7 +57,7 @@ from app.embedded import PostgresStore
 from app.main import app
 from app.maintenance import SCAN
 from app.engine import post
-assert version("safeledger")==version("safeledger-client")==app.version==sys.argv[1]
+assert version("safeledger")==version("safeledger-client")==version("safeledger-engine")==version("safeledger-postgres")==app.version==sys.argv[1]
 assert "/api/v1/transfers/receipt" in app.openapi()["paths"]
 print(json.dumps(app.openapi(),sort_keys=True,indent=2))
 PY
@@ -74,7 +74,7 @@ cmp whl.json source.json
 mkdir consumer
 cd consumer
 npm install --offline --no-fund --no-audit --ignore-scripts "$out"/*.tgz
-node --input-type=module -e 'import {Client,money} from "safeledger-reference"; if (!Client.prototype.captureReceipt || !Client.prototype.hold || !Client.prototype.receipt || money("1.20") !== "1.20") process.exit(1)'
+node --input-type=module -e 'import {Client,money,parseTransfer} from "safeledger-reference"; if (typeof parseTransfer !== "function" || !Client.prototype.captureReceipt || !Client.prototype.hold || !Client.prototype.receipt || money("1.20") !== "1.20") process.exit(1)'
 cd "$out"
 shasum -a 256 *.whl *.tar.gz *.tgz openapi.json > SHA256SUMS
 shasum -a 256 -c SHA256SUMS

@@ -85,7 +85,12 @@ class AccountsRepository:
         # complementary to SELECT ... FOR UPDATE which locks rows.
         await pg_advisory_lock(self.session, [str(a) for a in account_ids])
 
-        stmt = select(Account).where(Account.id.in_(account_ids)).with_for_update()
+        stmt = (
+            select(Account)
+            .where(Account.id.in_(account_ids))
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
         result = await self.session.execute(stmt)
         rows = result.scalars().all()
 

@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SafeLedger transfer v1",
+  "description": "Also enforce distinct accounts and amount_minor + fee_minor below 10^18 in application code.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "tenant",
+    "actor",
+    "key",
+    "source",
+    "destination",
+    "currency",
+    "amount_minor",
+    "fee_minor",
+    "reference"
+  ],
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "tenant": {
+      "type": "string",
+      "pattern": "^([a-z][a-z0-9_-]{0,47})(?![\\s\\S])"
+    },
+    "actor": {
+      "type": "string",
+      "pattern": "^([a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12})(?![\\s\\S])"
+    },
+    "key": {
+      "type": "string",
+      "pattern": "^([!-~]([ -~]{0,126}[!-~])?)(?![\\s\\S])"
+    },
+    "source": {
+      "type": "string",
+      "pattern": "^([a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12})(?![\\s\\S])"
+    },
+    "destination": {
+      "type": "string",
+      "pattern": "^([a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12})(?![\\s\\S])"
+    },
+    "currency": {
+      "type": "string",
+      "pattern": "^([A-Z]{3})(?![\\s\\S])"
+    },
+    "amount_minor": {
+      "type": "string",
+      "pattern": "^([1-9][0-9]{0,17})(?![\\s\\S])"
+    },
+    "fee_minor": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,17})(?![\\s\\S])"
+    },
+    "reference": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 128
+    }
+  }
+}

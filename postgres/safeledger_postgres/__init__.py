@@ -1,8 +1,10 @@
 """Host-facing PostgreSQL API. Sessions and authentication belong to the host."""
 
 from .domain.exceptions import (
+    AccountInactiveError,
     HoldStateError,
     InsufficientFundsError,
+    InvalidTransferError,
     SafeLedgerError,
     TransactionNotFoundError,
     UnauthorizedActionError,
@@ -16,6 +18,8 @@ __all__ = [
     "transaction",
     "SafeLedgerError",
     "InsufficientFundsError",
+    "AccountInactiveError",
+    "InvalidTransferError",
     "HoldStateError",
     "UnauthorizedActionError",
     "TransactionNotFoundError",

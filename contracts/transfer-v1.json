@@ -1,0 +1,101 @@
+{
+  "valid": [
+    {
+      "version": 1,
+      "tenant": "default",
+      "actor": "00000000-0000-4000-8000-000000000001",
+      "key": "order-42",
+      "source": "00000000-0000-4000-8000-000000000002",
+      "destination": "00000000-0000-4000-8000-000000000003",
+      "currency": "NGN",
+      "amount_minor": "1000",
+      "fee_minor": "25",
+      "reference": null
+    },
+    {
+      "version": 1,
+      "tenant": "default",
+      "actor": "00000000-0000-4000-8000-000000000001",
+      "key": "x",
+      "source": "00000000-0000-4000-8000-000000000002",
+      "destination": "00000000-0000-4000-8000-000000000003",
+      "currency": "NGN",
+      "amount_minor": "999999999999999999",
+      "fee_minor": "0",
+      "reference": "£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰£💰"
+    },
+    {
+      "version": 1,
+      "tenant": "default",
+      "actor": "00000000-0000-4000-8000-000000000001",
+      "key": "order-42",
+      "source": "00000000-0000-4000-8000-000000000002",
+      "destination": "00000000-0000-4000-8000-000000000003",
+      "currency": "NGN",
+      "amount_minor": "9007199254740993",
+      "fee_minor": "25",
+      "reference": "订单"
+    }
+  ],
+  "invalid": [
+    {
+      "fee_minor": "-0"
+    },
+    {
+      "fee_minor": "-1"
+    },
+    {
+      "fee_minor": "01"
+    },
+    {
+      "fee_minor": "1.0"
+    },
+    {
+      "fee_minor": null
+    },
+    {
+      "fee_minor": 0
+    },
+    {
+      "fee_minor": "１"
+    },
+    {
+      "fee_minor": "0\n"
+    },
+    {
+      "amount_minor": "0"
+    },
+    {
+      "amount_minor": "1000000000000000000"
+    },
+    {
+      "version": true
+    },
+    {
+      "tenant": "Bad"
+    },
+    {
+      "extra": 1
+    },
+    {
+      "actor": "AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAA1"
+    },
+    {
+      "currency": "usd"
+    },
+    {
+      "key": " x"
+    },
+    {
+      "reference": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    }
+  ],
+  "semantic": [
+    {
+      "source": "00000000-0000-4000-8000-000000000003"
+    },
+    {
+      "amount_minor": "999999999999999999"
+    }
+  ]
+}
