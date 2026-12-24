@@ -61,7 +61,7 @@ def test_fee_route(core):
 
 
 def test_record(core):
-    from safeledger_engine.records import encode, decode
+    from safeledger_engine.records import decode, encode
 
     cmd = replace(
         command(core),
@@ -127,6 +127,8 @@ async def test_atomic_balances(core, tmp_path):
         await replace(store, actor=other).post(replace(cmd, actor=other))
     with pytest.raises(ValueError):
         await store.post(replace(cmd, currency="USD"))
+    with pytest.raises(ValueError):
+        await replace(store, fee_account=cmd.destination).post(cmd)
     with sqlite3.connect(store.path) as db:
         db.execute(
             "CREATE TRIGGER fail BEFORE INSERT ON journal BEGIN SELECT RAISE(ABORT,'fail'); END"
@@ -151,7 +153,7 @@ async def test_atomic_balances(core, tmp_path):
 
 
 @pytest.fixture
-def pg(core, wallets, tmp_path, monkeypatch):
+def pg(core, wallets, tmp_path, monkeypatch):  # noqa: F811
     from ci.adapter import build
 
     build(tmp_path / "package")
@@ -174,6 +176,7 @@ async def test_transfer_lookup(pg, isolated_sessions, core):
         assert await store.lookup(cmd) is None
         receipt = await store.post(cmd)
     async with isolated_sessions.begin() as db:
+        await db.execute(text("SET TRANSACTION READ ONLY"))
         store = adapter.PostgresStore(
             db, replace(actor, scopes=frozenset(["transfers:read"])), "default"
         )
@@ -193,6 +196,17 @@ async def test_transfer_lookup(pg, isolated_sessions, core):
             )
             == 1
         )
+
+    async with isolated_sessions.begin() as db:
+        for value in (None, "{}", "invalid"):
+            await db.execute(
+                text(
+                    "update idempotency_keys set response_body=:value where key='order-1'"
+                ),
+                {"value": value},
+            )
+            with pytest.raises(core.InvalidConfirmation):
+                await adapter.PostgresStore(db, actor, "default").lookup(cmd)
 
 
 async def test_host_transaction(pg, isolated_sessions):
