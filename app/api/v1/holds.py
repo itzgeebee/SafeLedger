@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.errors import map_transfer_exception
+from app.api.v1.money import PaymentRoute
 from app.db.db import get_db
 from app.domain.exceptions import (
     InvalidTransferError,
@@ -17,7 +18,12 @@ from app.middleware.rate_limit import rate_limit
 from app.schemas.hold import CaptureRequest, HoldRequest, HoldResponse
 from app.services.holds import HoldService
 
-router = APIRouter(prefix="/holds", tags=["Holds"], dependencies=[Depends(rate_limit)])
+router = APIRouter(
+    route_class=PaymentRoute,
+    prefix="/holds",
+    tags=["Holds"],
+    dependencies=[Depends(rate_limit)],
+)
 
 
 async def service(

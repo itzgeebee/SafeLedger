@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import engine
 from app.api.v1.errors import map_transfer_exception
+from app.api.v1.money import PaymentRoute
 from app.api.v1.utils import get_client_ip, get_request_id
 from app.config import get_settings
 from app.db.db import get_db
@@ -21,7 +22,7 @@ from app.services.transfer_service import TransferService
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(tags=["Transfers"])
+router = APIRouter(route_class=PaymentRoute, tags=["Transfers"])
 
 
 # Endpoints

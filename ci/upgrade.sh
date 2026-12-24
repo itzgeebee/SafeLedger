@@ -7,6 +7,7 @@ old=$(cd "${1:?v0.4.0 asset directory}" && pwd)
   echo '1bd494fbeb24b6d3abedadb75fcc889e43915a56e8ecafeea4f989a5fa4ed0ad  SHA256SUMS' | shasum -a 256 -c -
   shasum -a 256 -c SHA256SUMS
 )
+candidate=$(python -m ci.versions)
 export PGHOST=127.0.0.1
 : "${PGPORT:?Set the local test cluster port}" "${PGUSER:?Set the test database owner}"
 [[ $PGPORT =~ ^[0-9]+$ && $PGUSER =~ ^[a-zA-Z0-9_]+$ ]]
@@ -47,7 +48,7 @@ for stage in upgrade rollback upgrade; do
   else
     python -m alembic upgrade head
     python -m app.preflight
-    "$after" -I ci/host_order.py "$DATABASE_URL" 0.5.0.dev0 upgrade
+    "$after" -I ci/host_order.py "$DATABASE_URL" "$candidate" upgrade
   fi
   python -m ci.pilot "$pending"
   pending=0

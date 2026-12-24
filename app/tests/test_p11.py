@@ -1,7 +1,6 @@
 import json
 import os
 import subprocess
-import tomllib
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
@@ -224,16 +223,9 @@ async def test_host_drill(isolated_sessions):
 
 def test_release_boundary():
     from app.main import app
+    from ci.versions import verify_versions
 
-    versions = [
-        tomllib.loads((Path(p) / "pyproject.toml").read_text())["project"]["version"]
-        for p in (".", "engine", "postgres", "sdk/python")
-    ]
-    assert set(versions + [app.version]) == {"0.5.0.dev0"}
-    assert (
-        json.loads(Path("sdk/typescript/package.json").read_text())["version"]
-        == "0.5.0-dev.0"
-    )
+    assert verify_versions(Path(".")) == app.version
     subprocess.run(["bash", "-n", "ci/upgrade.sh"], check=True)
 
 

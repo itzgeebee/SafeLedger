@@ -7,6 +7,17 @@ from pydantic import BaseModel, field_validator
 
 
 class MoneyInput(BaseModel):
+    @field_validator("amount", "fee_amount", mode="before", check_fields=False)
+    @classmethod
+    def fixed_point(cls, value):
+        if isinstance(value, Decimal) or type(value) is int:
+            return value
+        if not isinstance(value, str) or not re.fullmatch(
+            r"[0-9]{1,16}(?:\.[0-9]{1,2})?", value
+        ):
+            raise ValueError("Expected unsigned fixed-point money")
+        return value
+
     @field_validator("amount", "fee_amount", check_fields=False)
     @classmethod
     def fixed_scale(cls, value: Decimal):

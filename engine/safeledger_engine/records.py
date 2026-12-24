@@ -47,7 +47,7 @@ def decode(record: dict) -> Transfer:
     if (
         not isinstance(record, dict)
         or record.keys() != _FIELDS
-        or type(record["version"]) is not int
+        or type(record["version"]) not in (int, float)
         or record["version"] != 1
         or any(
             not isinstance(record[k], str) for k in _FIELDS - {"version", "reference"}

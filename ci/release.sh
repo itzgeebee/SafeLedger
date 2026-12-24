@@ -10,7 +10,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
 export TZ=UTC PYTHONHASHSEED=0
-version=$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')
+version=$(python -m ci.versions)
 git archive --format=tar --prefix=SafeLedger/ HEAD | gzip -n > "$out/SafeLedger-$version-deploy.tar.gz"
 python -m venv "$work/build"
 builder="$work/build/bin/python"
@@ -22,6 +22,7 @@ for pass in first second; do
   (
     cd "$build/SafeLedger"
     for required in contracts/scenario.json ci/contract.py examples/merchant/merchant.ts sdk/typescript/package-lock.json alembic.ini app/db/reconcile.sql; do test -s "$required"; done
+    test "$("$builder" -m ci.versions)" = "$version"
     "$builder" ci/adapter.py "$build/adapter"
     for src in . sdk/python engine "$build/adapter"; do
       "$builder" -m build --no-isolation --outdir "$build/dist" "$src"
@@ -71,6 +72,7 @@ cp whl.json "$out/openapi.json"
 from app.main import app; import json; print(json.dumps(app.openapi(),sort_keys=True,indent=2))' > "$work/source.json"
 )
 cmp whl.json source.json
+(cd "$src" && ENV=production SECRET_KEY="$(openssl rand -hex 32)" DATABASE_URL=postgresql+asyncpg://localhost/offline "$py" -m ci.contract)
 mkdir consumer
 cd consumer
 npm install --offline --no-fund --no-audit --ignore-scripts "$out"/*.tgz
