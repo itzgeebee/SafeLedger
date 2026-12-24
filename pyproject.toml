@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "safeLedger"
-version = "0.4.0"
+version = "0.5.0.dev0"
 description = "A secure, double-entry ledger system built with FastAPI for fintech applications."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -54,6 +54,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
+  "jsonschema>=4.18,<5",
   "pytest>=8.0.0",
   "pytest-asyncio>=0.23.0",
   "hypothesis>=6.98.0",

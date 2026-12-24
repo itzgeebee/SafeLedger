@@ -209,7 +209,7 @@ def test_preview_clients():
 def test_upgrade_surface():
     from app.main import app
 
-    assert app.version.startswith("0.4.0")
+    assert app.version.startswith("0.5.0.dev0")
     assert "/api/v1/holds/{hold_id}/capture/receipt" in app.openapi()["paths"]
 
 

@@ -84,3 +84,27 @@ async def exercise_contention(submit, lookup, command: Transfer):
     if _validated(await lookup(command), command) != first:
         raise AssertionError("Recovered a different receipt")
     return first
+
+
+async def exercise_effects(
+    submit, lookup, command: Transfer, rows, fee_account: UUID | None
+):
+    """Supply fresh transactions and an isolated journal of (account text, signed minor units)."""
+    if await rows():
+        raise AssertionError("Expected an empty journal slice")
+    if command.fee and (
+        not isinstance(fee_account, UUID)
+        or fee_account in (command.source, command.destination)
+    ):
+        raise AssertionError("Expected a separate fee account")
+    first = await exercise_contention(submit, lookup, command)
+    # The host lost a reply after commit. Recover without submitting new terms.
+    await submit(command)
+    if _validated(await lookup(command), command) != first:
+        raise AssertionError("Receipt changed after lost reply")
+    expected = Counter(
+        (str(line.account or fee_account), line.minor) for line in command.lines
+    )
+    if Counter(tuple(row) for row in await rows()) != expected:
+        raise AssertionError("Unexpected durable journal effects")
+    return first

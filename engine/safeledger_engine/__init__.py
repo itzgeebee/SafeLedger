@@ -2,9 +2,10 @@
 
 import re
 from dataclasses import dataclass
+from datetime import datetime
 from decimal import Decimal
 from threading import Lock
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 from uuid import UUID, uuid4
 
 
@@ -19,7 +20,7 @@ class InvalidConfirmation(Exception):
 def _minor(value: Decimal) -> int:
     if not isinstance(value, Decimal) or not value.is_finite():
         raise ValueError("Expected a finite Decimal")
-    if value < 0 or value >= 10**16 or value.as_tuple().exponent < -2:
+    if value.is_signed() or value >= 10**16 or value.as_tuple().exponent < -2:
         raise ValueError("Expected nonnegative NUMERIC(18,2) money")
     # Avoid rounding under the caller's decimal context.
     if not value:
@@ -95,6 +96,45 @@ class Store(Protocol):
         ...
 
 
+class UnsupportedCapability(Exception):
+    """The selected adapter does not implement this optional operation."""
+
+
+@runtime_checkable
+class RecoveryStore(Store, Protocol):
+    async def lookup(self, transfer: Transfer) -> Receipt | None: ...
+
+
+class HoldView(Protocol):
+    @property
+    def id(self) -> UUID: ...
+    @property
+    def status(self) -> str: ...
+    @property
+    def remaining_amount(self) -> Decimal: ...
+
+
+@runtime_checkable
+class HoldStore(Store, Protocol):
+    async def reserve(
+        self,
+        source: UUID,
+        destination: UUID,
+        amount: Decimal,
+        currency: str,
+        *,
+        key: str,
+        expires_at: datetime | None = None,
+        reference: str | None = None,
+    ) -> HoldView: ...
+    async def capture(
+        self, hold_id: UUID, amount: Decimal, *, key: str
+    ) -> HoldView: ...
+    async def release(self, hold_id: UUID) -> HoldView: ...
+    async def hold(self, hold_id: UUID) -> HoldView: ...
+    async def receipt(self, key: str, *, hold_id: UUID | None = None) -> HoldView: ...
+
+
 @dataclass(frozen=True, slots=True)
 class Engine:
     store: Store
@@ -102,7 +142,23 @@ class Engine:
     async def post(self, transfer: Transfer) -> Receipt:
         if not isinstance(transfer, Transfer):
             raise TypeError("Expected a Transfer")
-        result = await self.store.post(transfer)
+        return self._confirm(transfer, await self.store.post(transfer))
+
+    def holds(self) -> HoldStore:
+        if not isinstance(self.store, HoldStore):
+            raise UnsupportedCapability("Holds unavailable")
+        return self.store
+
+    async def lookup(self, transfer: Transfer) -> Receipt | None:
+        if not isinstance(transfer, Transfer):
+            raise TypeError("Expected a Transfer")
+        if not isinstance(self.store, RecoveryStore):
+            raise UnsupportedCapability("Transfer recovery unavailable")
+        result = await self.store.lookup(transfer)
+        return None if result is None else self._confirm(transfer, result)
+
+    @staticmethod
+    def _confirm(transfer: Transfer, result: Receipt) -> Receipt:
         if (
             not isinstance(result, Receipt)
             or not isinstance(result.transaction_id, UUID)

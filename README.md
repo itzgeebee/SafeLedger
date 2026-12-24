@@ -13,6 +13,9 @@ recovery. Use synthetic funds for evaluation. See the
 [release notes](docs/releases/v0.4.0.md) and
 [production readiness tracker](https://github.com/itzgeebee/SafeLedger/issues/65).
 
+[P11 development guide](docs/P11.md) covers optional adapter capabilities,
+the shared transfer schema and a local upgrade and rollback rehearsal.
+
 [P10 integration preview](docs/P10.md) covers transfer recovery, async host
 transactions, portable records and a SQLite example for adapter authors.
 These additions require the development source tree.

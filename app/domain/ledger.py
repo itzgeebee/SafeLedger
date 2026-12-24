@@ -61,6 +61,10 @@ class Ledger:
 
         if fee_account:
             fee_account.ensure_currency(currency)
+            if fee_amount > 0:
+                fee_account.ensure_active()
+                if fee_account.id in (source.id, destination.id):
+                    raise InvalidTransferError("Fee account must be separate")
 
         tx_id = uuid.uuid4()
         entries: list[LedgerEntrySpec] = []

@@ -156,3 +156,42 @@ export class Client {
     return this.request<Hold>("holds/" + id(hold) + "/release","POST")
   }
 }
+
+/** Exact, portable v1 terms. The caller must independently bind actor and tenant. */
+export type TransferRecord = {
+  version: 1
+  tenant: string
+  actor: string
+  key: string
+  source: string
+  destination: string
+  currency: string
+  amount_minor: string
+  fee_minor: string
+  reference: string | null
+}
+
+export function parseTransfer(value: unknown): TransferRecord {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new LedgerError("validation")
+  const v = value as Record<string, unknown>
+  const fields = ["version","tenant","actor","key","source","destination","currency","amount_minor","fee_minor","reference"]
+  if (Object.keys(v).length !== fields.length || fields.some(k => !Object.hasOwn(v,k)))
+    throw new LedgerError("validation")
+  function matches(key: string, pattern: RegExp): string {
+    const s = v[key]
+    if (typeof s !== "string" || !pattern.test(s)) throw new LedgerError("validation")
+    return s
+  }
+  for (const k of ["actor","source","destination"])
+    matches(k,/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/)
+  matches("tenant",/^[a-z][a-z0-9_-]{0,47}$/)
+  matches("currency",/^[A-Z]{3}$/)
+  const key = matches("key",/^[ -~]{1,128}$/)
+  const amount = matches("amount_minor",/^[1-9][0-9]{0,17}$/)
+  const fee = matches("fee_minor",/^(?:0|[1-9][0-9]{0,17})$/)
+  if (v.version !== 1 || v.source === v.destination || key !== key.trim() ||
+      BigInt(amount) + BigInt(fee) >= 10n ** 18n ||
+      (v.reference !== null && (typeof v.reference !== "string" || [...v.reference].length > 128)))
+    throw new LedgerError("validation")
+  return value as TransferRecord
+}

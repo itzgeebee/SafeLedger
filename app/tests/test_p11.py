@@ -119,7 +119,7 @@ async def test_capabilities(core):
     assert isinstance(store, core.RecoveryStore)
     assert core.Engine(store).holds() is store
 
-    class Broken:
+    class Broken(core.MemoryStore):
         async def lookup(self, c):
             return core.Receipt(uuid4(), replace(c, key="other"))
 
@@ -128,8 +128,8 @@ async def test_capabilities(core):
 
 
 def test_record_contract(core, tmp_path):
-    from safeledger_engine.records import decode, encode
     from jsonschema import Draft202012Validator
+    from safeledger_engine.records import decode, encode
 
     cases = json.loads(Path("contracts/transfer-v1.json").read_text())
     schema = json.loads(Path("contracts/transfer-v1.schema.json").read_text())
@@ -170,10 +170,12 @@ for(const patch of [...invalid,...semantic]) assert.throws(()=>parseTransfer({..
 
 
 async def test_persisted_effects(core, tmp_path, payment, isolated_sessions):
+    import sqlite3
+
     from safeledger_engine.conformance import exercise_effects
+
     from app.embedded import PostgresStore
     from app.tests.test_p10 import local
-    import sqlite3
 
     cmd, store = local(core, tmp_path)
 
@@ -214,11 +216,9 @@ async def test_persisted_effects(core, tmp_path, payment, isolated_sessions):
 
 
 async def test_host_drill(isolated_sessions):
-    from ci.pilot import verify_workers
-    from app.tests.test_posting_integrity import funded_accounts
+    from ci.pilot import seed, verify_workers
 
-    async with isolated_sessions.begin() as db:
-        await funded_accounts(db)
+    await seed(isolated_sessions)
     assert await verify_workers(isolated_sessions) > 0
 
 
@@ -235,3 +235,93 @@ def test_release_boundary():
         == "0.5.0-dev.0"
     )
     subprocess.run(["bash", "-n", "ci/upgrade.sh"], check=True)
+
+
+async def test_locked_fee_state(payment, isolated_sessions):
+    from sqlalchemy import select
+
+    from app.embedded import PostgresStore
+    from app.models import Account
+
+    _, cmd = payment
+    async with isolated_sessions.begin() as db:
+        cached = await db.scalar(select(Account).filter_by(account_type="SYSTEM"))
+        assert cached.is_active
+        async with isolated_sessions.begin() as writer:
+            await writer.execute(
+                text("update accounts set is_active=false where account_type='SYSTEM'")
+            )
+        store = PostgresStore(
+            db,
+            CurrentUser(user_id=str(cmd.actor), scopes=["transfers:write"]),
+            cmd.tenant,
+        )
+        with pytest.raises(AccountInactiveError):
+            await store.post(cmd)
+
+
+async def test_reversal_and_rollback(core, payment, isolated_sessions):
+    from app.embedded import PostgresStore
+    from app.services.reversal_services import ReversalService
+
+    _, cmd = payment
+    actor = CurrentUser(
+        user_id=str(cmd.actor),
+        scopes=["transfers:read", "transfers:write", "transfers:reverse"],
+    )
+    before = await snapshot(isolated_sessions)
+    async with isolated_sessions.begin() as db:
+        await PostgresStore(db, actor, "default").post(cmd)
+        await db.rollback()
+    assert await snapshot(isolated_sessions) == before
+    first = await post(isolated_sessions, cmd)
+    async with isolated_sessions.begin() as db:
+        service = ReversalService(db, actor=actor)
+        reversed_tx = await service.execute(
+            original_transaction_id=first.transaction_id, idempotency_key="reverse"
+        )
+    after = await snapshot(isolated_sessions)
+    async with isolated_sessions.begin() as db:
+        assert (
+            await ReversalService(db, actor=actor).execute(
+                original_transaction_id=first.transaction_id, idempotency_key="reverse"
+            )
+            == reversed_tx
+        )
+        engine = core.Engine(PostgresStore(db, actor, "default"))
+        assert await engine.lookup(cmd) == await engine.post(cmd) == first
+    assert await snapshot(isolated_sessions) == after
+    assert after[0] == before[0] + 2 and after[1] == before[1] + 6
+
+
+async def test_expired_capture(core, payment, isolated_sessions):
+    import asyncio
+    from datetime import UTC, datetime, timedelta
+
+    from app.domain.exceptions import HoldStateError
+    from app.embedded import PostgresStore
+
+    _, cmd = payment
+    actor = CurrentUser(
+        user_id=str(cmd.actor), scopes=["transfers:write", "transfers:read"]
+    )
+    async with isolated_sessions.begin() as db:
+        holds = core.Engine(PostgresStore(db, actor, "default")).holds()
+        hold = await holds.reserve(
+            cmd.source,
+            cmd.destination,
+            cmd.amount,
+            cmd.currency,
+            key="expires",
+            expires_at=datetime.now(UTC) + timedelta(seconds=1),
+        )
+        part = await holds.capture(hold.id, Decimal("1"), key="part")
+    before = await snapshot(isolated_sessions)
+    await asyncio.sleep(1.1)
+    async with isolated_sessions.begin() as db:
+        holds = core.Engine(PostgresStore(db, actor, "default")).holds()
+        assert (await holds.hold(hold.id)).status == "expired"
+        assert await holds.receipt("part", hold_id=hold.id) == part
+        with pytest.raises(HoldStateError):
+            await holds.capture(hold.id, Decimal("1"), key="late")
+    assert await snapshot(isolated_sessions) == before
