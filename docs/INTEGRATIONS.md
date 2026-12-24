@@ -1,9 +1,13 @@
 # Business integrations
 
-For a shared PostgreSQL transaction see [embedding](P9.md). HTTP clients
+For a shared PostgreSQL transaction see [host recovery](P10.md).
+Install `safeledger-postgres==0.5.0` for embedding or `safeledger-client==0.5.0`
+for HTTP. Review [the payment input rules](P12.md) before upgrading.
+For cross-language records use [the v1 transfer schema](../contracts/transfer-v1.schema.json).
+ HTTP clients
 can recover the current reservation with `hold_receipt(key)` and an original
 capture with `capture_receipt(hold_id, key)`. The TypeScript equivalents are
-`holdReceipt` and `captureReceipt`. These v0.4.0 calls require transfers:read
+`holdReceipt` and `captureReceipt`. These calls introduced in v0.4.0 require transfers:read
 and the original tenant and owner. Preserve the original terms on retry.
 
 ## Database and routing

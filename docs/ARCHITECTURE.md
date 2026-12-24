@@ -41,8 +41,20 @@ safeledger_postgres. The host supplies its session and trusted actor. Each
 operation checks tenant binding in a savepoint. A receipt is provisional
 until the outer transaction commits. The planner calculates signed minor
 units and the adapter conformance checks compare account, currency, direction
-and amount against actual journal lines. Only PostgreSQL provides durable
-ledger storage. The memory implementation is for replay tests.
+and amount against actual journal lines. PostgreSQL is the supported ledger database. SQLite demonstrates a durable
+transfer subset. MemoryStore provides process-local replay tests.
+
+## v0.5.0 adapter contract
+
+The engine requires only post. RecoveryStore adds lookup and HoldStore
+adds the reservation lifecycle. A PostgreSQL lookup checks read scope,
+actor, tenant binding and the original request hash before returning a
+receipt. A missing result can mean the original request is still in flight.
+The host owns commit and rollback through [transaction](P10.md).
+
+Payment routes preserve numeric tokens until fixed-point validation.
+Portable v1 records use integer strings for minor units. Both representations
+use two fractional digits. See [input compatibility](P12.md).
 
 ## What commits together
 
