@@ -1,7 +1,9 @@
+import asyncio
+import json
 import os
 import subprocess
 import sys
-from datetime import datetime, timedelta, UTC
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal, localcontext
 from pathlib import Path
 from uuid import uuid4
@@ -11,10 +13,10 @@ import pytest
 from safeledger import Client
 from sqlalchemy import text
 
+from app.middleware.auth import CurrentUser
 from app.schemas.transfer import TransferRequest
-from app.tests.test_integrations import wallets, signed  # noqa: F401
+from app.tests.test_integrations import signed, wallets  # noqa: F401
 from app.tests.test_p8 import import_core
-from app.tests.test_payments import owner
 
 
 async def test_precision():
@@ -47,20 +49,39 @@ async def test_precision():
                 assert (await client.hold(data["id"]))["remaining_amount"] == 0
 
 
-def test_terms():
-    for amount, currency, fee in [
-        ("1.000", "NGN", "0"),
-        ("2", "ngn", "0"),
-        ("9999999999999999.99", "USD", "0.01"),
-    ]:
-        with pytest.raises(ValueError):
-            TransferRequest(
-                source_account_id=uuid4(),
-                destination_account_id=uuid4(),
-                amount=amount,
-                currency=currency,
-                fee_amount=fee,
-            )
+async def test_terms(monkeypatch):
+    core = import_core(monkeypatch)
+    a, b = uuid4(), uuid4()
+    async with Client(
+        "https://ledger.test",
+        "sl_test",
+        transport=httpx.MockTransport(lambda r: pytest.fail("unexpected submission")),
+    ) as client:
+        for terms in json.loads(Path("contracts/scenario.json").read_text())[
+            "invalidPayments"
+        ]:
+            with pytest.raises(ValueError):
+                TransferRequest(source_account_id=a, destination_account_id=b, **terms)
+            with pytest.raises(ValueError):
+                core.Transfer(
+                    actor=a,
+                    tenant="default",
+                    key="order",
+                    source=a,
+                    destination=b,
+                    amount=Decimal(terms["amount"]),
+                    currency=terms["currency"],
+                    fee=Decimal(terms["fee_amount"]),
+                )
+            with pytest.raises(ValueError):
+                await client.transfer(
+                    a,
+                    b,
+                    terms["amount"],
+                    terms["currency"],
+                    key="order",
+                    fee=terms["fee_amount"],
+                )
 
 
 def test_adapter(tmp_path):
@@ -87,6 +108,7 @@ def test_adapter(tmp_path):
 def test_misdirected_fee(monkeypatch):
     core = import_core(monkeypatch)
     from safeledger_engine.conformance import assert_posting
+
     from app.tests.test_p8 import command
 
     cmd = command(core)
@@ -106,7 +128,11 @@ async def test_embedded_holds(wallets, isolated_sessions, monkeypatch):
 
     _, _, a, b = wallets
     async with isolated_sessions.begin() as db:
-        store = PostgresStore(db, owner(a), "default")
+        store = PostgresStore(
+            db,
+            CurrentUser(user_id=str(a), scopes=["transfers:read", "transfers:write"]),
+            "default",
+        )
         hold = await store.reserve(a, b, Decimal("10"), "NGN", key="order")
         part = await store.capture(hold.id, Decimal("3"), key="part")
         assert part.remaining_amount == 7
@@ -118,12 +144,9 @@ async def test_embedded_holds(wallets, isolated_sessions, monkeypatch):
             Decimal("1"),
             "NGN",
             key="expiry",
-            expires_at=datetime.now(UTC) + timedelta(minutes=1),
+            expires_at=datetime.now(UTC) + timedelta(seconds=1),
         )
-        await db.execute(
-            text("update holds set expires_at=now()-interval '1 second' where id=:id"),
-            {"id": exp.id},
-        )
+        await asyncio.sleep(1.1)
         assert (await store.hold(exp.id)).status == "expired"
         await db.rollback()
     async with isolated_sessions.begin() as db:
@@ -188,3 +211,54 @@ def test_upgrade_surface():
 
     assert app.version.startswith("0.4.0")
     assert "/api/v1/holds/{hold_id}/capture/receipt" in app.openapi()["paths"]
+
+
+async def test_adapter_reconnect_and_contention(
+    wallets, isolated_sessions, monkeypatch, tmp_path
+):
+    core = import_core(monkeypatch)
+    from dataclasses import replace
+
+    from safeledger_engine.conformance import exercise_replay
+
+    from ci.adapter import build
+
+    build(tmp_path / "adapter")
+    monkeypatch.syspath_prepend(str(tmp_path / "adapter"))
+    from safeledger_postgres import Actor, InsufficientFundsError, PostgresStore
+
+    _, _, a, b = wallets
+    actor = Actor(str(a), frozenset(["transfers:write", "transfers:read"]))
+    cmd = core.Transfer(
+        actor=a,
+        tenant="default",
+        source=a,
+        destination=b,
+        amount=Decimal("1"),
+        currency="NGN",
+        key="p9",
+    )
+
+    async def submit(terms):
+        async with isolated_sessions.begin() as db:
+            return await core.Engine(PostgresStore(db, actor, "default")).post(terms)
+
+    receipt = await exercise_replay(submit, cmd)
+    await isolated_sessions.kw["bind"].dispose()
+    assert await submit(cmd) == receipt
+    with pytest.raises(PermissionError):
+        await submit(replace(cmd, tenant="other"))
+    results = await asyncio.gather(
+        *(submit(replace(cmd, key=k, amount=Decimal("60"))) for k in ("a", "b")),
+        return_exceptions=True,
+    )
+    assert sum(isinstance(x, InsufficientFundsError) for x in results) == 1
+    assert sum(isinstance(x, core.Receipt) for x in results) == 1
+    async with isolated_sessions.begin() as db:
+        assert await db.scalar(text("select count(*) from journal")) == 3
+        store = PostgresStore(db, actor, "default")
+        hold = await store.reserve(a, b, Decimal("1"), "NGN", key="hold")
+        assert await store.receipt("hold") == hold
+        part = await store.capture(hold.id, Decimal("0.50"), key="part")
+        await store.release(hold.id)
+        assert await store.receipt("part", hold_id=hold.id) == part

@@ -1,15 +1,21 @@
 """Optional bridge for hosts with the server and safeledger-engine installed."""
 
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from decimal import Decimal, localcontext, Context
+from datetime import datetime
+from decimal import Context, Decimal, localcontext
+from uuid import UUID
 
 from safeledger_engine import Conflict, InvalidConfirmation, Receipt, Transfer
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.tenants import check_binding
 from app.domain.exceptions import IdempotencyKeyConflictError
 from app.engine import post
 from app.middleware.auth import CurrentUser
+from app.schemas.hold import CaptureRequest, HoldRequest, HoldResponse
 from app.schemas.transfer import TransferRequest
+from app.services.holds import HoldService
 
 
 @dataclass(frozen=True)
@@ -54,3 +60,59 @@ class PostgresStore:
             ):
                 raise InvalidConfirmation("Unexpected PostgreSQL receipt")
             return Receipt(result.transaction_id, transfer)
+
+    @asynccontextmanager
+    async def _holds(self, *, read=False):
+        if (
+            not self.db.in_transaction()
+            or self.db.get_bind().dialect.name != "postgresql"
+        ):
+            raise RuntimeError("An active PostgreSQL transaction is required")
+        if read and not self.actor.has_scope("transfers:read"):
+            raise PermissionError("Read scope required")
+        with localcontext(Context(prec=38)):
+            async with self.db.begin_nested():
+                await check_binding(self.db, self.tenant)
+                yield HoldService(self.db, self.actor, max_amount=self.max_amount)
+
+    async def reserve(
+        self,
+        source: UUID,
+        destination: UUID,
+        amount: Decimal,
+        currency: str,
+        *,
+        key: str,
+        expires_at: datetime | None = None,
+        reference: str | None = None,
+    ) -> HoldResponse:
+        async with self._holds() as service:
+            terms = HoldRequest(
+                source_account_id=source,
+                destination_account_id=destination,
+                amount=amount,
+                currency=currency,
+                expires_at=expires_at,
+                reference=reference,
+            )
+            return await service.reserve(terms, key)
+
+    async def capture(
+        self, hold_id: UUID, amount: Decimal, *, key: str
+    ) -> HoldResponse:
+        async with self._holds() as service:
+            return await service.finish(
+                hold_id, capture=True, request=CaptureRequest(amount=amount), key=key
+            )
+
+    async def release(self, hold_id: UUID) -> HoldResponse:
+        async with self._holds() as service:
+            return await service.finish(hold_id, capture=False)
+
+    async def hold(self, hold_id: UUID) -> HoldResponse:
+        async with self._holds(read=True) as service:
+            return await service.describe(await service.get(hold_id))
+
+    async def receipt(self, key: str, *, hold_id: UUID | None = None) -> HoldResponse:
+        async with self._holds(read=True) as service:
+            return await service.receipt(key, hold_id)

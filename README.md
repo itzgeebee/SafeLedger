@@ -13,12 +13,12 @@ merchant example backed by MySQL. Use synthetic funds for evaluation.
 See the [release notes](docs/releases/v0.3.0.md) and
 [production readiness tracker](https://github.com/itzgeebee/SafeLedger/issues/65).
 
-### Embedded transfer preview on this branch
+### Embedded lifecycle preview on this branch
 
-[Plan a transfer in Python](engine/README.md) with no server dependencies, or
-[post it alongside an order](docs/P8.md) in one PostgreSQL transaction.
-The unreleased preview includes a replay simulator, validated hold lookups
-in both SDKs and a read-only tenant preflight command.
+[Install the PostgreSQL adapter](docs/P9.md) to post transfers and manage
+reservations in a Python host transaction. The 0.4.0 release candidate adds
+keyed reservation and capture recovery to the HTTP API and both clients.
+The [standalone planner](engine/README.md) remains dependency-free.
 
 ### Integrate with the service
 

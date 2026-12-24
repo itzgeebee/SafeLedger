@@ -7,7 +7,7 @@ export type Payment = {
   reference?: string
 }
 export type Receipt = Payment & {transaction_id: string, fee_amount: string, status: "SUCCESS", created_at: string}
-export type Hold = Payment & {id: string, captured_amount: string, remaining_amount: string, status: string}
+export type Hold = Payment & {id: string, transaction_id: string | null, captured_amount: string, remaining_amount: string, status: string}
 export type Balance = {book_balance: string, held_balance: string, available_balance: string}
 export type Category = "authorization" | "validation" | "conflict" | "rate_limit" |
   "unknown_outcome" | "transport" | "http" | "funds"
@@ -61,10 +61,14 @@ function validateReceipt(path: string, data: Record<string,string>, body: object
     return
   }
   id(data.id)
-  if (path.startsWith("holds/")) check(data.id.toLowerCase() === path.split("/")[1].toLowerCase())
+  if (path.startsWith("holds/") && path !== "holds/receipt") check(data.id.toLowerCase() === path.split("/")[1].toLowerCase())
   check(["reserved","released","expired","captured"].includes(data.status))
   const captured = minor(data.captured_amount)
   check((data.status === "captured" ? captured === total : captured < total) && minor(data.remaining_amount) === (data.status === "reserved" ? total-captured : 0n))
+  if (path.endsWith("/capture/receipt")) {
+    check(["captured","reserved"].includes(data.status) && captured > 0n && typeof data.transaction_id === "string")
+    id(data.transaction_id)
+  }
   if (path.endsWith("/capture")) check(["captured","reserved"].includes(data.status) && captured >= minor(terms.amount))
   if (path.endsWith("/release")) check(data.status === "released")
 }
@@ -120,7 +124,9 @@ export class Client {
     }
   }
 
-  transfer(payment: Payment & {fee_amount?: string}, key: string) {
+  async transfer(payment: Payment & {fee_amount?: string}, key: string) {
+    if (!/^[A-Z]{3}$/.test(payment.currency) || minor(payment.amount)+minor(payment.fee_amount ?? "0") >= 10n**18n)
+      throw new LedgerError("validation")
     return this.request<Receipt>("transfers","POST",
       {...payment, amount: money(payment.amount), fee_amount: money(payment.fee_amount ?? "0.00")}, key)
   }
@@ -130,8 +136,15 @@ export class Client {
   balance(account: string) {
     return this.request<Balance>("accounts/" + id(account) + "/balance","GET")
   }
-  reserve(payment: Payment & {expires_at?: string}, key: string) {
+  async reserve(payment: Payment & {expires_at?: string}, key: string) {
+    if (!/^[A-Z]{3}$/.test(payment.currency)) throw new LedgerError("validation")
     return this.request<Hold>("holds","POST",{...payment, amount: money(payment.amount)},key)
+  }
+  holdReceipt(key: string) {
+    return this.request<Hold>("holds/receipt","GET",undefined,key)
+  }
+  captureReceipt(hold: string, key: string) {
+    return this.request<Hold>("holds/" + id(hold) + "/capture/receipt","GET",undefined,key)
   }
   hold(hold: string) {
     return this.request<Hold>("holds/" + id(hold),"GET")

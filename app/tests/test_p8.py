@@ -130,14 +130,19 @@ async def test_postgres_contract(monkeypatch, wallets, isolated_sessions):
         rows = (
             await db.execute(
                 text(
-                    "select entry_type,amount from ledger_entries where transaction_id=:id"
+                    "select account_id,currency,entry_type,amount from ledger_entries where transaction_id=:id"
                 ),
                 {"id": receipt.transaction_id},
             )
         ).all()
-        assert sorted(
-            int(amount * 100) * (-1 if side == "DEBIT" else 1) for side, amount in rows
-        ) == sorted(line.minor for line in cmd.lines)
+        from safeledger_engine.conformance import assert_posting
+
+        fee = await db.scalar(
+            text(
+                "select id from accounts where account_type='SYSTEM' and currency='NGN'"
+            )
+        )
+        assert_posting(cmd, fee, rows)
 
 
 async def test_embedded(monkeypatch, wallets, isolated_sessions):

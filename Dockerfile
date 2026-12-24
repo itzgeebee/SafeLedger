@@ -7,6 +7,8 @@ COPY alembic alembic
 COPY alembic.ini .
 FROM base AS test
 COPY sdk/python sdk/python
+COPY engine engine
+COPY postgres postgres
 COPY ci ci
 COPY contracts contracts
 RUN pip install --no-cache-dir ".[dev]"
