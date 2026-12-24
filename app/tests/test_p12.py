@@ -61,6 +61,11 @@ async def test_http_tokens(wallets, isolated_sessions):  # noqa: F811
             {k: v for k, v in terms.items() if k != "destination_account_id"},
             "1.230000000000000001",
         ),
+        (
+            "transfers",
+            dict(terms, amount="1", fee_amount="VALUE"),
+            "0.10000000000000001",
+        ),
         ("holds", terms, "1.000"),
         (capture, {"amount": "VALUE"}, "1.00000000000000001"),
     ]:
@@ -174,13 +179,12 @@ def test_release_guards(tmp_path):
         target = tmp_path / name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(Path(name).read_bytes())
+    node_version = json.loads((tmp_path / files[-2]).read_text())["version"]
     for name in files:
         target = tmp_path / name
         original = target.read_text()
         target.write_text(
-            original.replace(app.version, "8.0.0").replace(
-                app.version.replace(".dev", "-dev."), "8.0.0"
-            )
+            original.replace(app.version, "8.0.0").replace(node_version, "8.0.0")
         )
         with pytest.raises(ValueError):
             verify_versions(tmp_path)
@@ -192,3 +196,13 @@ def test_release_guards(tmp_path):
         with pytest.raises(ValueError):
             verify_versions(tmp_path)
         target.write_text(original)
+
+    # A coordinated final-version change must not require editing this test.
+    for name in files:
+        target = tmp_path / name
+        target.write_text(
+            target.read_text().replace(
+                node_version if name.endswith(".json") else app.version, "9.8.7"
+            )
+        )
+    assert verify_versions(tmp_path) == "9.8.7"

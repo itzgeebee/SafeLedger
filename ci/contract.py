@@ -1,5 +1,6 @@
-"""Conservative compatibility gate against the published v0.2.1 surface."""
+"""Conservative compatibility gate against the published API surfaces."""
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -107,13 +108,38 @@ def breaks(old, new):
     return sorted(problems)
 
 
+BASELINES = ("v0.2.1", "v0.4.0")
+
+
+def published_breaks(schema):
+    changes = {}
+    for tag in BASELINES:
+        raw = (
+            Path(__file__).resolve().parents[1] / "contracts" / f"{tag}.json"
+        ).read_bytes()
+        if (
+            tag == "v0.4.0"
+            and hashlib.sha256(raw).hexdigest()
+            != "7042d4271294ee46aa878edaf8a051ee6044538a32d168cc94a0def5f92dbc2c"
+        ):
+            raise ValueError("Expected the published v0.4.0 openapi.json")
+        diff = breaks(json.loads(raw), schema)
+        if diff:
+            changes[tag] = diff
+    return changes
+
+
 if __name__ == "__main__":
     from app.main import app
+    from ci.versions import verify_versions
 
-    baseline = json.loads(Path("contracts/v0.2.1.json").read_text())
-    changed = breaks(baseline, app.openapi())
+    if app.version != verify_versions(Path(".")):
+        raise SystemExit("Application and distribution versions disagree")
+    changed = published_breaks(app.openapi())
     if changed:
         raise SystemExit(
-            "Review incompatible changes before release\n" + "\n".join(changed)
+            "Review incompatible changes before release\n"
+            + json.dumps(changed, indent=2)
         )
-    print("Published v0.2.1 surface preserved")
+    for tag in BASELINES:
+        print(f"Published {tag} surface preserved")

@@ -122,7 +122,7 @@ def test_misdirected_fee(monkeypatch):
         assert_posting(cmd, fee, rows)
 
 
-async def test_embedded_holds(wallets, isolated_sessions, monkeypatch):
+async def test_embedded_holds(wallets, isolated_sessions, monkeypatch):  # noqa: F811
     import_core(monkeypatch)
     from app.embedded import PostgresStore
 
@@ -154,7 +154,7 @@ async def test_embedded_holds(wallets, isolated_sessions, monkeypatch):
         assert await db.scalar(text("select count(*) from journal")) == 1
 
 
-async def test_keyed_recovery(wallets, isolated_sessions):
+async def test_keyed_recovery(wallets, isolated_sessions):  # noqa: F811
     http, _, a, b = wallets
     path = "/api/v1/holds"
 
@@ -208,13 +208,14 @@ def test_preview_clients():
 
 def test_upgrade_surface():
     from app.main import app
+    from ci.versions import verify_versions
 
-    assert app.version.startswith("0.5.0.dev0")
+    assert app.version == verify_versions(Path("."))
     assert "/api/v1/holds/{hold_id}/capture/receipt" in app.openapi()["paths"]
 
 
 async def test_adapter_reconnect_and_contention(
-    wallets, isolated_sessions, monkeypatch, tmp_path
+    wallets, isolated_sessions, monkeypatch, tmp_path  # noqa: F811
 ):
     core = import_core(monkeypatch)
     from dataclasses import replace
