@@ -10,6 +10,7 @@ COPY sdk/python sdk/python
 COPY engine engine
 COPY postgres postgres
 COPY ci ci
+COPY docs/*.example.json docs/
 COPY contracts contracts
 RUN pip install --no-cache-dir ".[dev]"
 CMD ["pytest", "app/tests/"]

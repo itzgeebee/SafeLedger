@@ -50,7 +50,8 @@ exercise(){
 }
 capture(){
   for db in bookshop west; do
-    test -z "$(sql -d "$db" -f app/db/reconcile.sql)"
+    drift=$(sql -d "$db" -f app/db/reconcile.sql)
+    test -z "$drift"
     for table in pilot_orders journal ledger_entries holds hold_captures idempotency_keys balances outbox_events; do
       sql -d "$db" -c "SELECT row_to_json(r)::text FROM $table r ORDER BY 1" > "$root/$db-$table-$1"
       if [[ $1 != before ]]; then cmp "$root/$db-$table-before" "$root/$db-$table-$1"; fi

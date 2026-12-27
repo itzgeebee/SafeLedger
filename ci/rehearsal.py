@@ -164,6 +164,7 @@ async def exercise(origin, tenant, sessions, ids, phase, root, seconds):
 
     a, b = ids[:2]
     delays = []
+    errors = []
     acknowledged = []
     async with (
         serve(receiver) as url,
@@ -185,7 +186,24 @@ async def exercise(origin, tenant, sessions, ids, phase, root, seconds):
 
         async def timed(operation):
             start = time.perf_counter()
-            result = await operation
+            try:
+                result = await operation
+                if isinstance(result, httpx.Response):
+                    result.raise_for_status()
+            except Exception as error:
+                errors.append(type(error).__name__)
+                print(
+                    json.dumps(
+                        dict(
+                            tenant=tenant,
+                            phase=phase,
+                            api_error=errors[-1],
+                            confirmed_requests=len(delays),
+                        )
+                    ),
+                    flush=True,
+                )
+                raise
             delays.append((time.perf_counter() - start) * 1000)
             if seconds >= 15:
                 await asyncio.sleep(1.5)
@@ -226,13 +244,12 @@ async def exercise(origin, tenant, sessions, ids, phase, root, seconds):
                     )
                     headers = signed(a, tenant, ["transfers:reverse"])
                     headers["Idempotency-Key"] = key + "-reverse"
-                    reverse = await timed(
+                    await timed(
                         http.post(
                             "/api/v1/transfers/" + p["transaction_id"] + "/reversal",
                             headers=headers,
                         )
                     )
-                    reverse.raise_for_status()
                     await timed(api.balance(a))
                     i += 1
                     if time.monotonic() - start >= seconds:
@@ -314,8 +331,8 @@ async def exercise(origin, tenant, sessions, ids, phase, root, seconds):
                 alerts=alert_log,
                 duplicate_deliveries=len(deliveries) - len(received),
                 elapsed_seconds=round(time.monotonic() - workload_start, 3),
-                errors=0,
-                pending=0,
+                api_errors=len(errors),
+                pending=sample["queued"],
             )
         ),
         flush=True,
