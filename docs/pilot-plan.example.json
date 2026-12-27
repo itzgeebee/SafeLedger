@@ -1,0 +1,19 @@
+{
+  "revision": "",
+  "deployment": "",
+  "schema": "ce104890ab17",
+  "owner": "",
+  "approved_at": null,
+  "expires": null,
+  "tenants": {
+    "default": null,
+    "west": null
+  },
+  "duration": null,
+  "limits": {
+    "api_p99_ms": null,
+    "webhook_p99_ms": null,
+    "recovery_seconds": null,
+    "data_loss_seconds": null
+  }
+}

@@ -93,7 +93,21 @@ try {
       assert.equal(decision,"investigate")
       break
     }
-    default: throw new Error("Expected crash, recover or verify")
+    case "review": {
+      // Missing provider evidence is an exception to investigate, never a new debit.
+      const row = await load()
+      assert.equal(row.state, "posted")
+      await db.query("CREATE TABLE IF NOT EXISTS merchant_review (order_id CHAR(36) PRIMARY KEY, posting CHAR(36) UNIQUE NOT NULL, reason VARCHAR(64) NOT NULL) ENGINE=InnoDB")
+      await db.execute("INSERT INTO merchant_review(order_id,posting,reason) VALUES (?,?,'provider_outcome_unknown') ON DUPLICATE KEY UPDATE order_id=merchant_review.order_id",
+        [row.id,row.posting])
+      const [items] = await db.execute<RowDataPacket[]>("SELECT posting, reason FROM merchant_review WHERE order_id=?", [row.id])
+      assert.equal(items.length,1)
+      assert.equal(items[0].posting,row.posting)
+      assert.equal(items[0].reason,"provider_outcome_unknown")
+      assert.equal(row.transitions,1)
+      break
+    }
+    default: throw new Error("Expected crash, recover, verify or review")
   }
 } finally {
   await db.end()

@@ -202,6 +202,8 @@ async def test_merchant_restart(wallets, isolated_sessions, tmp_path):
                 (tmp_path / "events.json").write_text(json.dumps(deliveries * 2))
                 await run("recover")
                 await run("verify")
+                await run("review")
+                await run("review")
                 async with isolated_sessions() as db:
                     assert await db.scalar(text("select count(*) from journal")) == 2
                     assert (
