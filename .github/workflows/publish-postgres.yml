@@ -1,44 +1,61 @@
-name: Publish verified SafeLedger postgres 0.5.0
+name: Publish verified SafeLedger postgres 0.5.0.post1
 on:
   push:
     branches: [main]
     paths: [.github/workflows/publish-postgres.yml]
   workflow_dispatch:
 permissions: {}
-concurrency: pypi-postgres-050
+concurrency: pypi-postgres-050-post1
 jobs:
-  publish:
-    if: github.repository == 'itzgeebee/SafeLedger' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.before == 'adb480fadfd8a7e6054470516dee32de4a6f3bcc')
+  build:
+    if: github.repository == 'itzgeebee/SafeLedger' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.before == '82bfc93724468f149e175f41ae11c2d28dd46543')
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify released files and compare runtime contents
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download v0.5.0 --repo itzgeebee/SafeLedger --dir originals \
+            --pattern safeledger_postgres-0.5.0-py3-none-any.whl \
+            --pattern safeledger_postgres-0.5.0.tar.gz
+          python -m pip install build==1.6.1 setuptools==84.2.1 twine==7.0.0
+          python ci/docs_post1.py postgres originals dist
+          python -m twine check --strict dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-postgres
+          path: dist/
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     environment: pypi
     permissions:
       id-token: write
-      contents: read
     steps:
-      - name: Wait for the exact engine dependency on PyPI
+      - name: Wait for the matching engine
         run: |
           for attempt in {1..30}; do
-            if curl -fsS https://pypi.org/pypi/safeledger-engine/0.5.0/json |
-              jq -e '[.urls[] | select(.yanked == false) | .digests.sha256] | sort == ["04e6bada5a984ed83d3be493bb0b7c4088dfbf10328c9235b3f65718cd9cfc0a", "cb5cb5e4fd7803b6222a1a35ee629cb5811871010dd55ee0ccba9c2146651ff8"]'; then
+            if curl -fsS https://pypi.org/pypi/safeledger-engine/0.5.0.post1/json |
+              jq -e '[.urls[] | select(.yanked == false) | .filename] | sort == ["safeledger_engine-0.5.0.post1-py3-none-any.whl", "safeledger_engine-0.5.0.post1.tar.gz"]'; then
               exit 0
             fi
             sleep 10
           done
           exit 1
-      - name: Retrieve the two reviewed distributions from v0.5.0
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          test "$(gh api repos/itzgeebee/SafeLedger/git/ref/tags/v0.5.0 --jq .object.sha)" = "adb480fadfd8a7e6054470516dee32de4a6f3bcc"
-          mkdir dist
-          cd dist
-          gh release download v0.5.0 --repo itzgeebee/SafeLedger \
-            --pattern safeledger_postgres-0.5.0-py3-none-any.whl \
-            --pattern safeledger_postgres-0.5.0.tar.gz
-          sha256sum --check --strict <<'HASHES'
-          a73afbe37aece94b738df9921288b12821027b8a350ca4c97b9ae8695a023463  safeledger_postgres-0.5.0-py3-none-any.whl
-          1656c4acf4dea86e30feafb12c1ccd781525106a5e27b48c0e0bb800d9435023  safeledger_postgres-0.5.0.tar.gz
-          HASHES
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-postgres
+          path: dist/
       - uses: pypa/gh-action-pypi-publish@release/v1
