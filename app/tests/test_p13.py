@@ -108,3 +108,28 @@ def test_load_rejects_cross_tenant_receipts():
 
     with pytest.raises(ValueError):
         verify_inbox({"event": "digest"}, {"event": "wrong"})
+
+
+@pytest.mark.parametrize(
+    "field", ["deployment", "schema", "tenants", "owner", "limits"]
+)
+def test_disallow_changed_pilot_plan(field):
+    plan, report = evidence()
+    report["plan"][field] = None
+    assert readiness.pilot_gaps(plan, report, now=1100)
+
+
+def test_disallow_after_the_fact_limits():
+    plan, report = evidence()
+    report["recovery_seconds"]["maximum"] = 30
+    assert readiness.pilot_gaps(plan, report, now=1100) == ["recovery_seconds"]
+    report["end"] = 1059
+    assert readiness.pilot_gaps(plan, report, now=1100) == ["window"]
+
+
+def test_template_blocks_live_approval():
+    from pathlib import Path
+
+    plan = json.loads(Path("docs/pilot-plan.example.json").read_text())
+    data = json.loads(Path("docs/live-evidence.example.json").read_text())
+    assert readiness.pilot_gaps(plan, data, now=1100)

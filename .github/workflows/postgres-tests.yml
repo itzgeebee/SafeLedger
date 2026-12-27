@@ -73,6 +73,11 @@ jobs:
           P6_EMPTY_POSTGRES: ${{ job.services.restored.id }}
           DRILL_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
         run: python -m ci.drill
+      - name: Rehearse tenant isolation, delivery and database cutover
+        if: matrix.python == '3.11'
+        run: |
+          export PATH="$(pg_config --bindir):$PATH"
+          P13_SECONDS=1 bash ci/rehearse.sh
       - name: Build and install distributions
         run: |
           pip wheel --no-deps . ./sdk/python -w dist

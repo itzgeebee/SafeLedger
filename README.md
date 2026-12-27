@@ -23,6 +23,12 @@ the shared transfer schema and a local upgrade and rollback rehearsal.
 transactions, portable records and a SQLite example for adapter authors.
 SQLite is an experimental transfer example for synthetic accounts.
 
+### Rehearse a pilot
+
+The [P13 runbook](docs/P13.md) covers a two-tenant synthetic workload,
+independent alert delivery, recovery checks and an operator evidence plan.
+Keep live funds out of the exercise.
+
 ### Embed the ledger in Python
 
 Install the planner with `python -m pip install safeledger-engine==0.5.0`

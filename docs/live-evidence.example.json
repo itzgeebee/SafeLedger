@@ -1,61 +1,94 @@
 {
+  "plan": {
+    "revision": "",
+    "deployment": "",
+    "schema": "ce104890ab17",
+    "owner": "",
+    "approved_at": null,
+    "expires": null,
+    "tenants": {
+      "default": null,
+      "west": null
+    },
+    "duration": null,
+    "limits": {
+      "api_p99_ms": null,
+      "webhook_p99_ms": null,
+      "recovery_seconds": null,
+      "data_loss_seconds": null
+    }
+  },
+  "run": "",
+  "start": null,
+  "end": null,
   "customer_workload": {
     "reviewer": "",
     "evidence": "",
-    "passed": false
+    "passed": false,
+    "run": ""
   },
   "failover": {
     "reviewer": "",
     "evidence": "",
-    "passed": false
+    "passed": false,
+    "run": ""
   },
   "point_in_time_restore": {
     "reviewer": "",
     "evidence": "",
-    "passed": false
+    "passed": false,
+    "run": ""
   },
   "incident_response": {
     "reviewer": "",
     "evidence": "",
-    "passed": false
+    "passed": false,
+    "run": ""
   },
   "alert_delivery": {
     "reviewer": "",
     "evidence": "",
-    "passed": false
+    "passed": false,
+    "run": ""
   },
   "independent_review": {
     "reviewer": "",
     "evidence": "",
-    "passed": false
+    "passed": false,
+    "run": ""
   },
   "tenant_contention": {
     "reviewer": "",
     "evidence": "",
-    "passed": false
+    "passed": false,
+    "run": ""
   },
   "api_p99_ms": {
     "reviewer": "",
     "evidence": "",
     "maximum": null,
-    "observed": null
+    "observed": null,
+    "run": ""
   },
   "webhook_p99_ms": {
     "reviewer": "",
     "evidence": "",
     "maximum": null,
-    "observed": null
+    "observed": null,
+    "run": ""
   },
   "recovery_seconds": {
     "reviewer": "",
     "evidence": "",
     "maximum": null,
-    "observed": null
+    "observed": null,
+    "run": ""
   },
   "data_loss_seconds": {
     "reviewer": "",
     "evidence": "",
     "maximum": null,
-    "observed": null
+    "observed": null,
+    "run": ""
   }
 }

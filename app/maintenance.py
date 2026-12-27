@@ -80,6 +80,7 @@ async def reconcile(sessions, tenant):
         for resolved in previous.values():
             notify(resolved, "resolved")
             await db.delete(resolved)
+        await heartbeat(db, "reconcile")
         return len(rows)
 
 
