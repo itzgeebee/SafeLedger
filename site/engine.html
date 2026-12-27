@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Plan a payment · SafeLedger</title>
+<meta name="description" content="Work out which accounts change when someone pays, and give a repeated request the same receipt.">
+<link rel="canonical" href="https://safeledger.pages.dev/engine">
+<link rel="stylesheet" href="/ledger.css"><script defer src="/ledger.js"></script>
+</head><body><nav><a class="brand" href="/"><svg viewBox="0 0 36 36" width="35" height="35" aria-hidden="true"><rect width="36" height="36" rx="9" fill="#095949"/><path d="M8 11H28M8 18H20M8 25H28" stroke="#aff0c6" stroke-width="3"/><circle cx="26" cy="18" r="3" fill="#ffc268"/></svg>SafeLedger</a><div class="links"><a href="/#entries">How it works</a><a href="/#start">Guides</a><a href="/#release">v0.5.0</a><a href="/book">Book</a><a href="/#about">About</a><a href="https://github.com/itzgeebee/SafeLedger">GitHub ↗</a></div></nav>
+<main><div class="guide"><aside><small>Python guides</small><a href="/engine" aria-current="page">Plan a payment</a><a href="/postgres">Embed PostgreSQL</a><a href="/client">Call the HTTP API</a><a href="/#start">Compare options</a></aside>
+<article><small>v0.5.0 &nbsp; / &nbsp; Python 3.11+</small><h1>SafeLedger Engine</h1>
+<p>Work out which accounts change when someone pays, and give a repeated request the same receipt. This experimental Python library handles the accounting plan for a transfer between two wallets in one currency. Your application supplies the accounts and chooses where to save the result.</p>
+<p><strong>Start here to learn double entry.</strong> The example runs offline after installation. You need Python 3.11+ and no database. The core uses only the standard library. Use synthetic funds.</p>
+<h2 id="try-a-payment-with-a-fee">Try a payment with a fee</h2>
+<p>Ada buys a ₦10.00 book. The shop gets ₦10.00 and the platform charges Ada ₦0.25. One naira is 100 kobo, so the three changes in kobo are −1025, +1000 and +25. They sum to zero. These changes belong to one journal posting, the permanent record a durable store would write for the purchase.</p>
+<pre><code class="language-sh">python -m pip install safeledger-engine==0.5.0.post1
+</code></pre>
+<p>Save the following as <code>purchase.py</code> and run <code>python purchase.py</code>.</p>
+<pre><code class="language-python">import asyncio
+from dataclasses import replace
+from decimal import Decimal
+from uuid import uuid4
+
+from safeledger_engine import Conflict, Engine, MemoryStore, Transfer
+from safeledger_engine.records import decode, encode
+
+async def main():
+    payment = Transfer(
+        tenant=&quot;default&quot;, actor=uuid4(), key=&quot;book-17&quot;,
+        source=uuid4(), destination=uuid4(), currency=&quot;NGN&quot;,
+        amount=Decimal(&quot;10.00&quot;), fee=Decimal(&quot;0.25&quot;),
+    )
+    changes = [line.minor for line in payment.lines]
+    print(changes, sum(changes))
+
+    engine = Engine(MemoryStore())
+    original = await engine.post(payment)
+    record = encode(payment)
+    print(record[&quot;amount_minor&quot;], record[&quot;fee_minor&quot;])
+    replay = await engine.post(decode(record))
+    print(original.transaction_id == replay.transaction_id)
+
+    try:
+        await engine.post(replace(payment, amount=Decimal(&quot;11.00&quot;)))
+    except Conflict:
+        print(&quot;Same key, different price&quot;)
+
+asyncio.run(main())
+</code></pre>
+<p>Expected output</p>
+<pre><code class="language-text">[-1025, 1000, 25] 0
+1000 25
+True
+Same key, different price
+</code></pre>
+<h2 id="why-the-second-submission-is-safe-here">Why the second submission is safe here</h2>
+<p>The tenant identifies the business, the actor identifies the caller and the key identifies one intent within that pair. An identical submission returns the first receipt. Changing the price while keeping the key raises a conflict. A second purchase needs its own key. Save the original command, including account IDs and reference, before sending a real request to a durable store.</p>
+<p>The example creates new IDs and a new store each run. MemoryStore forgets everything on restart and accepts simulated accounts without checking ownership or available funds. A balanced plan alone cannot tell you whether Ada has enough money.</p>
+<h2 id="move-a-command-between-languages">Move a command between languages</h2>
+<p>Use Decimal values in major units for Python and currencies with two fractional digits. The <a href="https://github.com/itzgeebee/SafeLedger/blob/v0.5.0/contracts/transfer-v1.schema.json">v1 JSON record</a> carries integer <strong>strings</strong> in minor units. For ₦10.00, Python uses <code>Decimal(&quot;10.00&quot;)</code>, HTTP uses <code>&quot;10.00&quot;</code> and the record uses <code>&quot;1000&quot;</code>. Keep strings intact in JavaScript. The <a href="https://github.com/itzgeebee/SafeLedger/tree/v0.5.0/sdk/typescript">TypeScript reference</a> reads the same format.</p>
+<p>Encoding saves the instruction. It proves neither authorization nor settlement. Authenticate the caller independently, check the selected tenant and validate account access before posting.</p>
+<h2 id="add-storage-or-use-the-service">Add storage or use the service</h2>
+<ul>
+<li><a href="https://pypi.org/project/safeledger-postgres/">safeledger-postgres</a> installs the matching engine. It supports durable postings, a shared order transaction, lookup and holds. The host owns authentication, migrations, commit and workers.</li>
+<li><a href="https://pypi.org/project/safeledger-client/">safeledger-client</a> talks to a running SafeLedger HTTP service. Choose this when the ledger is in a separate application.</li>
+<li>Building an adapter? Implement the async Store contract. Keep the key, terms, receipt and balanced entries atomic under concurrent requests. RecoveryStore adds lookup and HoldStore adds reservations. Check optional capabilities before using them. MemoryStore supports neither extension. Follow the <a href="https://github.com/itzgeebee/SafeLedger/blob/v0.5.0/docs/P11.md">adapter tests and SQLite exercise</a>.</li>
+</ul>
+<p><a href="https://safeledger.pages.dev/">Interactive walkthrough</a> · <a href="https://github.com/itzgeebee/SafeLedger/tree/v0.5.0/engine">Source</a> · <a href="https://github.com/itzgeebee/SafeLedger/issues/65">Production readiness</a></p>
+
+<a class="btn" href="https://pypi.org/project/safeledger-engine/">View package on PyPI ↗</a></article></div></main>
+<footer><b>SafeLedger · MIT</b><a href="/engine">Engine</a><a href="/postgres">PostgreSQL</a><a href="/client">HTTP client</a><a href="https://github.com/itzgeebee/SafeLedger/releases/tag/v0.5.0">v0.5.0 release ↗</a><a href="https://github.com/itzgeebee/SafeLedger/issues/65">Production review ↗</a></footer>
+</body></html>

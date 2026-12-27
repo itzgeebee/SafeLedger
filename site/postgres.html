@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Embed PostgreSQL · SafeLedger</title>
+<meta name="description" content="Keep an order and its wallet payment in the same PostgreSQL transaction.">
+<link rel="canonical" href="https://safeledger.pages.dev/postgres">
+<link rel="stylesheet" href="/ledger.css"><script defer src="/ledger.js"></script>
+</head><body><nav><a class="brand" href="/"><svg viewBox="0 0 36 36" width="35" height="35" aria-hidden="true"><rect width="36" height="36" rx="9" fill="#095949"/><path d="M8 11H28M8 18H20M8 25H28" stroke="#aff0c6" stroke-width="3"/><circle cx="26" cy="18" r="3" fill="#ffc268"/></svg>SafeLedger</a><div class="links"><a href="/#entries">How it works</a><a href="/#start">Guides</a><a href="/#release">v0.5.0</a><a href="/book">Book</a><a href="/#about">About</a><a href="https://github.com/itzgeebee/SafeLedger">GitHub ↗</a></div></nav>
+<main><div class="guide"><aside><small>Python guides</small><a href="/engine">Plan a payment</a><a href="/postgres" aria-current="page">Embed PostgreSQL</a><a href="/client">Call the HTTP API</a><a href="/#start">Compare options</a></aside>
+<article><small>v0.5.0 &nbsp; / &nbsp; Python 3.11+</small><h1>SafeLedger PostgreSQL adapter</h1>
+<p>Keep an order and its wallet payment in the same PostgreSQL transaction. If saving the order fails, the payment rolls back too. A Python application can use this adapter directly without running an HTTP server for each write.</p>
+<p>Use this package when your application can share the ledger database and transaction. For a separate service or a different application database, use <a href="https://pypi.org/project/safeledger-client/">safeledger-client</a>. To try the accounting example without a database, start with <a href="https://pypi.org/project/safeledger-engine/">safeledger-engine</a>.</p>
+<h2 id="prepare-a-test-database">Prepare a test database</h2>
+<p>Use synthetic accounts and funds. Python 3.11+ is required. The adapter installs the matching engine, async SQLAlchemy, asyncpg and Pydantic.</p>
+<pre><code class="language-sh">python -m pip install safeledger-postgres==0.5.0.post1
+python -c &quot;from safeledger_postgres import Actor, transaction&quot;
+</code></pre>
+<ol>
+<li>In a separate provisioning environment, check out <a href="https://github.com/itzgeebee/SafeLedger/releases/tag/v0.5.0">SafeLedger v0.5.0</a>. Follow the <a href="https://github.com/itzgeebee/SafeLedger/blob/v0.5.0/docs/INTEGRATIONS.md">database setup</a> to apply Alembic migrations to a disposable PostgreSQL database. Verify revision <code>ce104890ab17</code> and the tenant binding. Installing the wheel leaves your database untouched.</li>
+<li>Provision a funded test wallet owned by the caller, another wallet for the shop and a distinct active system fee account in NGN. Use the same currency throughout. The example assumes two fractional digits.</li>
+<li>Route the authenticated tenant to its own database. Use a trusted server-side URL of the form <code>postgresql+asyncpg://user:password@host/database</code>. Keep credentials outside source code. Create one session factory per database and one transaction per request.</li>
+</ol>
+<pre><code class="language-python">import os
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+database = create_async_engine(os.environ[&quot;LEDGER_DATABASE_URL&quot;])
+sessions = async_sessionmaker(database, expire_on_commit=False)
+</code></pre>
+<h2 id="save-a-book-order-and-its-payment">Save a book order and its payment</h2>
+<p>This is a host integration example. Supply a new mapped SQLAlchemy order with a writable UUID transaction_id field. Supply the authenticated user UUID, verified scopes, tenant name and wallet UUIDs from your host. Persist the order intent and stable key before the first attempt. The host must enforce unique order IDs as well as ledger idempotency.</p>
+<pre><code class="language-python">from decimal import Decimal
+from safeledger_engine import Transfer
+from safeledger_postgres import Actor, transaction
+
+def prepare(user_id, scopes, tenant, source, shop, order_key):
+    actor = Actor(str(user_id), frozenset(scopes))
+    command = Transfer(
+        actor=user_id, tenant=tenant, key=order_key,
+        source=source, destination=shop, currency=&quot;NGN&quot;,
+        amount=Decimal(&quot;10.00&quot;), fee=Decimal(&quot;0.25&quot;),
+    )
+    return actor, command
+
+async def checkout(sessions, actor, tenant, command, order):
+    async with transaction(sessions, actor, tenant) as store:
+        receipt = await store.post(command)
+        order.transaction_id = receipt.transaction_id
+        store.db.add(order)
+    return receipt
+
+async def recover(sessions, actor, tenant, command):
+    async with transaction(sessions, actor, tenant) as store:
+        return await store.lookup(command)
+</code></pre>
+<p>The caller needs <code>transfers:write</code> for posting and <code>transfers:read</code> for recovery. Never accept scopes or tenant routing directly from a payment payload. A successful commit reduces the buyer’s wallet by ₦10.25, credits the shop ₦10.00 and records ₦0.25 in fees. Check that the order carries the returned transaction ID.</p>
+<p>Let exceptions leave the context so the entire transaction rolls back. Return success only after the context exits. Already inside an async SQLAlchemy transaction? Use <code>PostgresStore(db, actor, tenant)</code> with the existing session and let the outer owner commit.</p>
+<h2 id="what-if-the-connection-drops-at-commit">What if the connection drops at commit?</h2>
+<p>Call recover in a fresh transaction with the original command. A matching receipt identifies the original posting even if a later entry reversed it. Check the current order state too. A missing result can mean the original request is still running. Keep the order pending, reconcile and retry only the same terms and key. Investigate conflicting terms before any further write.</p>
+<h2 id="reserve-now-and-collect-later">Reserve now and collect later</h2>
+<p>For a <strong>different</strong> order, the shop can reserve ₦10, ship ₦3 of goods and free ₦7. These operations typically occur in separate requests. Persist the hold ID and a unique key for each installment.</p>
+<pre><code class="language-python">async def reserve(sessions, actor, tenant, source, shop):
+    async with transaction(sessions, actor, tenant) as store:
+        hold = await store.reserve(source, shop, Decimal(&quot;10.00&quot;),
+                                   &quot;NGN&quot;, key=&quot;book-18&quot;)
+    return hold.id
+
+async def ship(sessions, actor, tenant, hold_id):
+    async with transaction(sessions, actor, tenant) as store:
+        part = await store.capture(hold_id, Decimal(&quot;3.00&quot;), key=&quot;book-18-1&quot;)
+        await store.release(hold_id)
+    return part
+</code></pre>
+<p>Use <code>await store.receipt(&quot;book-18-1&quot;, hold_id=hold_id)</code> for the saved capture response and <code>await store.hold(hold_id)</code> for current state. A release frees only the uncaptured amount.</p>
+<h2 id="operating-responsibilities">Operating responsibilities</h2>
+<p>The host must run maintenance and signed event delivery separately for each tenant. Check worker freshness, reconcile journal entries with balances and deduplicate events by ID at the receiver. A committed payment can still have a pending webhook. Test a forced order failure and verify both writes roll back before integration.</p>
+<p><a href="https://github.com/itzgeebee/SafeLedger/blob/v0.5.0/docs/P10.md">Host guide</a> · <a href="https://github.com/itzgeebee/SafeLedger/blob/v0.5.0/docs/OPERATION.md">Operations</a> · <a href="https://github.com/itzgeebee/SafeLedger/issues/65">Production readiness</a></p>
+
+<a class="btn" href="https://pypi.org/project/safeledger-postgres/">View package on PyPI ↗</a></article></div></main>
+<footer><b>SafeLedger · MIT</b><a href="/engine">Engine</a><a href="/postgres">PostgreSQL</a><a href="/client">HTTP client</a><a href="https://github.com/itzgeebee/SafeLedger/releases/tag/v0.5.0">v0.5.0 release ↗</a><a href="https://github.com/itzgeebee/SafeLedger/issues/65">Production review ↗</a></footer>
+</body></html>

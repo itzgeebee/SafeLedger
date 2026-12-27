@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Call the HTTP API · SafeLedger</title>
+<meta name="description" content="Connect a Python backend to a self-hosted SafeLedger service over HTTP.">
+<link rel="canonical" href="https://safeledger.pages.dev/client">
+<link rel="stylesheet" href="/ledger.css"><script defer src="/ledger.js"></script>
+</head><body><nav><a class="brand" href="/"><svg viewBox="0 0 36 36" width="35" height="35" aria-hidden="true"><rect width="36" height="36" rx="9" fill="#095949"/><path d="M8 11H28M8 18H20M8 25H28" stroke="#aff0c6" stroke-width="3"/><circle cx="26" cy="18" r="3" fill="#ffc268"/></svg>SafeLedger</a><div class="links"><a href="/#entries">How it works</a><a href="/#start">Guides</a><a href="/#release">v0.5.0</a><a href="/book">Book</a><a href="/#about">About</a><a href="https://github.com/itzgeebee/SafeLedger">GitHub ↗</a></div></nav>
+<main><div class="guide"><aside><small>Python guides</small><a href="/engine">Plan a payment</a><a href="/postgres">Embed PostgreSQL</a><a href="/client" aria-current="page">Call the HTTP API</a><a href="/#start">Compare options</a></aside>
+<article><small>v0.5.0 &nbsp; / &nbsp; Python 3.11+</small><h1>SafeLedger Python client</h1>
+<p>Connect a Python backend to a self-hosted SafeLedger service over HTTP. Read a wallet, pay a merchant, reserve funds and check what happened after a timeout. Your application can keep its own database. SafeLedger runs its ledger on PostgreSQL.</p>
+<p>The client is asynchronous. It gives you access to a server you operate or have permission to use. You still need a service URL, an API key and test accounts. For a first example that runs entirely on your laptop without a server, try <a href="https://pypi.org/project/safeledger-engine/">safeledger-engine</a>. To share a PostgreSQL transaction with an order, use <a href="https://pypi.org/project/safeledger-postgres/">safeledger-postgres</a>.</p>
+<h2 id="connect-to-a-test-wallet">Connect to a test wallet</h2>
+<p>Use Python 3.11+ and synthetic funds. Start with the <a href="https://github.com/itzgeebee/SafeLedger/blob/v0.5.0/docs/STAGING.md">staging runbook</a> if you need a persistent server. The disposable smoke test removes its containers when it finishes.</p>
+<pre><code class="language-sh">python -m pip install safeledger-client==0.5.0.post1
+</code></pre>
+<p>Use the account owner's login to <a href="https://github.com/itzgeebee/SafeLedger/blob/v0.5.0/docs/INTEGRATIONS.md#issue-and-revoke-keys">issue a scoped API key</a>. Set the following environment variables in your backend. Keep the secret out of browser code, logs and Git.</p>
+<ul>
+<li><code>SAFELEDGER_ORIGIN</code> is the HTTPS origin without an API path. Plain HTTP works only on loopback.</li>
+<li><code>SAFELEDGER_KEY</code> is the returned secret. Grant <code>accounts:read</code> for balances and <code>transfers:read</code> for statements, holds and receipt lookups.</li>
+<li><code>SAFELEDGER_TENANT</code> selects the configured business database and defaults to <code>default</code>. Use the tenant where the key was issued.</li>
+<li><code>ACCOUNT_ID</code> is the UUID of a wallet the key owner can read.</li>
+</ul>
+<p>Save this as <code>wallet.py</code> and run <code>python wallet.py</code>.</p>
+<pre><code class="language-python">import asyncio
+import os
+from safeledger import Client, LedgerError, UnknownOutcome
+
+async def main():
+    async with Client(
+        os.environ[&quot;SAFELEDGER_ORIGIN&quot;],
+        os.environ[&quot;SAFELEDGER_KEY&quot;],
+        tenant=os.getenv(&quot;SAFELEDGER_TENANT&quot;, &quot;default&quot;),
+    ) as api:
+        account = os.environ[&quot;ACCOUNT_ID&quot;]
+        try:
+            wallet = await api.balance(account)
+            print(wallet[&quot;book_balance&quot;], wallet[&quot;held_balance&quot;],
+                  wallet[&quot;available_balance&quot;])
+            page = await api.statement(account, limit=25)
+            print(len(page[&quot;entries&quot;]), page[&quot;next_cursor&quot;])
+        except LedgerError as error:
+            print(error.status, error.request_id)
+            raise
+
+asyncio.run(main())
+</code></pre>
+<p>The first line reports the posted total, the amount reserved and what the wallet can spend. With ₦50 posted and ₦10 held, ₦40 is available. The second line shows the number of statement entries and the cursor for the next page. The client returns money as Decimal values.</p>
+<h2 id="pay-once-and-find-the-receipt">Pay once and find the receipt</h2>
+<p>The following snippets go inside the client context after the read example. Grant <code>transfers:write</code> as well. Set <code>SHOP_ID</code> to a different test wallet UUID in NGN. Provision a separate active fee account. Persist a unique order key and the complete request in your application before sending.</p>
+<pre><code class="language-python">shop = os.environ[&quot;SHOP_ID&quot;]
+key = &quot;book-17&quot;
+try:
+    payment = await api.transfer(account, shop, &quot;10.00&quot;, &quot;NGN&quot;,
+                                 key=key, fee=&quot;0.25&quot;, reference=&quot;book-17&quot;)
+except UnknownOutcome:
+    # The server may have committed. Look up the original key.
+    payment = await api.receipt(key)
+print(payment[&quot;transaction_id&quot;])
+</code></pre>
+<p>The buyer pays ₦10.25, the shop receives ₦10 and the fee account receives ₦0.25. Compare the receipt with the saved intent before fulfilling the order. Keep the original transaction ID for reconciliation.</p>
+<p>Use decimal strings such as <code>&quot;10.00&quot;</code> or Decimal values. The v0.5.0 HTTP API rejects exponent notation, signed zero and more than two fractional digits. A portable v1 transfer record uses integer strings in minor units instead. Do not send <code>&quot;1000&quot;</code> to the HTTP API for a ₦10 payment.</p>
+<h2 id="collect-only-what-shipped">Collect only what shipped</h2>
+<p>Try this with a separate order. A reservation reduces available funds. A capture posts a payment. A release frees the unspent remainder.</p>
+<pre><code class="language-python">hold = await api.reserve(account, shop, &quot;10.00&quot;, &quot;NGN&quot;, key=&quot;book-18&quot;)
+part = await api.capture(hold[&quot;id&quot;], amount=&quot;3.00&quot;, key=&quot;book-18-1&quot;)
+print(part[&quot;remaining_amount&quot;])  # 7.00 before release
+await api.release(hold[&quot;id&quot;])
+current = await api.hold_receipt(&quot;book-18&quot;)
+saved = await api.capture_receipt(hold[&quot;id&quot;], &quot;book-18-1&quot;)
+print(current[&quot;status&quot;], saved[&quot;transaction_id&quot;])
+</code></pre>
+<p>Use a distinct key per installment. Supply a future timezone-aware ISO timestamp as <code>expires_at</code> on reserve to set a deadline. Without a deadline a reservation can persist until explicitly resolved. Check current state before resuming an interrupted workflow.</p>
+<h2 id="diagnose-an-uncertain-response">Diagnose an uncertain response</h2>
+<ul>
+<li>The SDK makes no automatic retries. Its default HTTP timeout is 15 seconds. A lost or unreadable write response can raise UnknownOutcome. Read transport failures propagate through HTTPX.</li>
+<li>If lookup fails or has no receipt yet, leave the order pending. Reconcile using the same tenant and owner. Retry only the original request with identical terms and key. A new key can charge the wallet again.</li>
+<li>For an HTTP error, LedgerError exposes status, detail and request_id. Check tenant, scopes and expiry for access errors. Investigate a key conflict against the saved request. For 422, check <a href="https://github.com/itzgeebee/SafeLedger/blob/v0.5.0/docs/P12.md">input rules</a>.</li>
+<li>A webhook can arrive after the payment commits. Verify the signature, store the event ID and handle duplicate deliveries safely.</li>
+</ul>
+<p><a href="https://safeledger.pages.dev/">Interactive example</a> · <a href="https://github.com/itzgeebee/SafeLedger/blob/v0.5.0/docs/PAYMENTS.md">Payment lifecycle</a> · <a href="https://github.com/itzgeebee/SafeLedger/issues/65">Production readiness</a></p>
+
+<a class="btn" href="https://pypi.org/project/safeledger-client/">View package on PyPI ↗</a></article></div></main>
+<footer><b>SafeLedger · MIT</b><a href="/engine">Engine</a><a href="/postgres">PostgreSQL</a><a href="/client">HTTP client</a><a href="https://github.com/itzgeebee/SafeLedger/releases/tag/v0.5.0">v0.5.0 release ↗</a><a href="https://github.com/itzgeebee/SafeLedger/issues/65">Production review ↗</a></footer>
+</body></html>
